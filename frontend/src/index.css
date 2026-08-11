@@ -1,0 +1,127 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primaryBlue: #0A4D8C;
+  --color-medicalTeal: #00A6B4;
+  --color-hospitalBg: #F7FBFF;
+  --color-successGreen: #16A34A;
+  --color-warningGold: #F59E0B;
+  --color-errorRed: #DC2626;
+  --color-darkSlate: #0F172A;
+  
+  --font-sans: 'Inter', sans-serif;
+}
+
+body {
+  @apply bg-hospitalBg text-gray-800 font-sans antialiased;
+  background-image: radial-gradient(circle at 10% 20%, rgba(247, 251, 255, 1) 0%, rgba(225, 238, 255, 0.4) 90%);
+  min-height: 100vh;
+}
+
+/* Glassmorphism Design Utility */
+.glass-panel {
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 8px 32px 0 rgba(10, 77, 140, 0.05);
+}
+
+.glass-card {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow: 0 4px 20px 0 rgba(10, 77, 140, 0.04);
+}
+
+/* Smooth gradients */
+.gradient-primary {
+  background: linear-gradient(135deg, #0A4D8C 0%, #00A6B4 100%);
+}
+
+.gradient-header {
+  background: linear-gradient(90deg, #0A4D8C 0%, #00a5b4c1 100%);
+}
+
+/* ECG Heartbeat Line Animation */
+@keyframes ecg-line {
+  0% {
+    stroke-dashoffset: 1000;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.ecg-line-animation {
+  stroke-dasharray: 1000;
+  stroke-dashoffset: 1000;
+  animation: ecg-line 10s linear infinite;
+}
+
+/* Float Animation */
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-8px) rotate(2deg);
+  }
+}
+
+.animate-float {
+  animation: float 5s ease-in-out infinite;
+}
+
+/* Heartbeat pulse animation */
+@keyframes heartbeat {
+  0%, 100%, 20% {
+    transform: scale(1);
+  }
+  10% {
+    transform: scale(1.15);
+  }
+  15% {
+    transform: scale(1.05);
+  }
+}
+
+.animate-heartbeat {
+  animation: heartbeat 2.5s ease-in-out infinite;
+}
+
+/* Shimmer overlay for loaders */
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.shimmer-bg {
+  background: linear-gradient(90deg, #f0f4f8 25%, #e1e7f0 50%, #f0f4f8 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+/* Custom Scrollbar for sleek UI */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(10, 77, 140, 0.15);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(10, 77, 140, 0.3);
+}
