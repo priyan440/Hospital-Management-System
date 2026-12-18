@@ -1,1017 +1,619 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import axios from 'axios';
+import { useNavigate } from 'react-router-dom';
+import { API_BASE_URL, REPORT_BASE_URL } from '../../config';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
-import { ModulePageLayout, PageCard, StatusBadge } from '../../components/ModulePageLayout';
-import { 
-  Calendar, Stethoscope, Star, FileText, Download, Printer, QrCode,
-  FlaskConical, RefreshCw, Activity, Heart, Eye, Bell, CheckCircle2,
-  Trash2, Plus, Info, AlertTriangle, AlertCircle, Phone, Search, Users,
-  Mail, MapPin, ShieldCheck, HeartPulse, Sparkles, HelpCircle, FileCheck
+import { DataTable, StatusBadge, EnterpriseModal, type ColumnDef } from '../../components/EnterpriseUI';
+import { RazorpayCheckoutModal } from '../../components/RazorpayCheckoutModal';
+import {
+  Calendar, Clock, Download, XCircle, RefreshCw, CreditCard, Stethoscope,
+  Pill, Activity, ShieldAlert, Users, Bell, MessageSquareHeart, PhoneCall,
+  MapPin, ShieldCheck, UserSquare2, Plus, Trash2, CheckCircle2
 } from 'lucide-react';
-import { 
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer 
-} from 'recharts';
-import axios from 'axios';
-import { API_BASE_URL, REPORT_BASE_URL } from '../../config';
+import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
 
-// ────────────────────────────────────────────────────────────────────────
-// 1. MY APPOINTMENTS PAGE
-// ────────────────────────────────────────────────────────────────────────
+const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` });
+
+/* ── 1. MY APPOINTMENTS (Cancel, Reschedule, Pay, Token & PDF) ── */
 export const MyAppointmentsPage: React.FC = () => {
   const { showNotification } = useNotification();
+  const navigate = useNavigate();
   const [appointments, setAppointments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const fetch = async () => {
+  const [cancelTarget, setCancelTarget] = useState<any>(null);
+  const [cancelReason, setCancelReason] = useState('Schedule conflict');
+
+  const [reschedTarget, setReschedTarget] = useState<any>(null);
+  const [newDate, setNewDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [slots, setSlots] = useState<{ timeSlot: string; available: boolean }[]>([]);
+  const [newSlot, setNewSlot] = useState('');
+
+  const [payAppId, setPayAppId] = useState<number | null>(null);
+
+  const fetchApps = useCallback(async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('hms_token');
-      const res = await axios.get(`${API_BASE_URL}/patient/appointments`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      setAppointments(res.data);
+      const res = await axios.get(`${API_BASE_URL}/patient/appointments`, { headers: authHeader() });
+      setAppointments(res.data || []);
     } catch {
       showNotification('Failed to load appointments', 'error');
     } finally {
       setLoading(false);
     }
-  };
+  }, [showNotification]);
 
-  useEffect(() => { fetch(); }, []);
-
-  const handleCancel = async (id: number) => {
-    showNotification('Appointment cancellation request submitted.', 'success');
-  };
-
-  return (
-    <ModulePageLayout
-      breadcrumbs={[{ label: 'Patient Portal', path: '/patient/dashboard' }, { label: 'My Appointments' }]}
-      title="My Appointments"
-      subtitle="View scheduling, token generation, check-in QRs, or cancel consultations"
-    >
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2">
-          <PageCard>
-            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4 font-black">Active & Past Appointments</h3>
-            <div className="flex flex-col gap-3 font-sans">
-              {loading ? (
-                <div className="h-20 bg-slate-50 animate-pulse rounded-xl" />
-              ) : appointments.length === 0 ? (
-                <p className="text-xs text-slate-400 text-center py-6">No appointments scheduled</p>
-              ) : (
-                appointments.map(app => (
-                  <div key={app.id} className="p-4 rounded-2xl border border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 hover:shadow-xs transition-shadow">
-                    <div>
-                      <h4 className="text-sm font-bold text-slate-800">Dr. {app.doctor?.fullName}</h4>
-                      <p className="text-xs text-slate-400 mt-0.5">{app.doctor?.specialization} · Token: <span className="font-bold text-[#0A4D8C]">{app.tokenNumber || 'T-9'}</span></p>
-                      <p className="text-xs text-slate-500 mt-1 flex items-center gap-1"><Calendar size={12} /> {app.appointmentDate} at {app.timeSlot || '10:00 AM'}</p>
-                    </div>
-                    <div className="flex items-center gap-2 self-stretch sm:self-auto justify-between">
-                      <StatusBadge status={app.status} />
-                      {app.status === 'PENDING' && (
-                        <button onClick={() => handleCancel(app.id)} className="text-[10px] px-2.5 py-1.5 rounded-lg border border-red-200 text-red-500 font-bold hover:bg-red-50 transition-colors">
-                          Cancel
-                        </button>
-                      )}
-                      <button onClick={() => window.open(`${REPORT_BASE_URL}/appointment/${app.id}`, '_blank')}
-                        className="p-1.5 rounded-lg bg-slate-50 text-slate-600 hover:bg-blue-50 hover:text-[#0A4D8C] transition-colors">
-                        <Download size={14} />
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </PageCard>
-        </div>
-
-        <PageCard className="h-fit">
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4 font-black">Digital Check-In Card</h3>
-          <div className="border-2 border-dashed border-slate-200 rounded-2xl p-5 text-center flex flex-col items-center gap-3">
-            <div className="bg-slate-50 p-3 rounded-xl">
-              <QrCode size={120} className="text-slate-800" />
-            </div>
-            <div>
-              <p className="text-xs font-bold text-slate-700">Patient QR Identity</p>
-              <p className="text-[10px] text-slate-400 mt-0.5">Scan this at the reception desk for instant contactless check-in</p>
-            </div>
-          </div>
-        </PageCard>
-      </div>
-    </ModulePageLayout>
-  );
-};
-
-// ────────────────────────────────────────────────────────────────────────
-// 2. MY DOCTORS PAGE
-// ────────────────────────────────────────────────────────────────────────
-export const MyDoctorsPage: React.FC = () => {
-  const { showNotification } = useNotification();
-  const [doctors, setDoctors] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  useEffect(() => { fetchApps(); }, [fetchApps]);
 
   useEffect(() => {
-    const fetch = async () => {
-      try {
-        const token = localStorage.getItem('hms_token');
-        const res = await axios.get(`${API_BASE_URL}/doctors`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        setDoctors(res.data);
-      } catch { } finally { setLoading(false); }
-    };
-    fetch();
-  }, []);
+    if (!reschedTarget || !newDate) return;
+    axios.get(`${API_BASE_URL}/doctors/${reschedTarget.doctor?.hospitalId}/slots?date=${newDate}`, { headers: authHeader() })
+      .then(res => { setSlots(res.data || []); setNewSlot(''); })
+      .catch(() => setSlots([]));
+  }, [reschedTarget, newDate]);
 
-  return (
-    <ModulePageLayout
-      breadcrumbs={[{ label: 'Patient Portal', path: '/patient/dashboard' }, { label: 'My Doctors' }]}
-      title="My Doctors"
-      subtitle="View your assigned clinical specialists, availability, or book a follow-up consultation"
-    >
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 font-sans">
-        {loading ? (
-          Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-32 bg-slate-50 animate-pulse rounded-2xl" />)
-        ) : doctors.length === 0 ? (
-          <p className="col-span-full text-xs text-slate-400 text-center py-6">No clinical specialists registered</p>
-        ) : (
-          doctors.map(doc => (
-            <PageCard key={doc.id} className="flex flex-col justify-between min-h-[160px] hover:shadow-sm transition-all border border-slate-100">
-              <div className="flex gap-3">
-                <div className="w-12 h-12 rounded-xl bg-blue-50 text-[#0A4D8C] flex items-center justify-center font-black text-base">
-                  {doc.fullName?.charAt(0) || 'D'}
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-slate-800">Dr. {doc.fullName}</h4>
-                  <p className="text-[10px] text-[#00A6B4] uppercase font-bold tracking-wide mt-0.5">{doc.specialization || 'Consultant'}</p>
-                  <p className="text-[11px] text-slate-400 mt-1">Room No: {doc.hospitalId === 'D101' ? '204' : '105'}</p>
-                </div>
-              </div>
-              <div className="flex justify-between items-center border-t border-slate-50 pt-3 mt-4">
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-100 font-bold">
-                  {doc.statusAvailability || 'Available'}
-                </span>
-                <button onClick={() => showNotification(`Follow-up consult initiated with Dr. ${doc.fullName}`, 'success')}
-                  className="text-[10px] px-3 py-1.5 rounded-lg bg-[#0A4D8C] text-white font-bold hover:bg-blue-800 transition-colors">
-                  Book Follow-Up
-                </button>
-              </div>
-            </PageCard>
-          ))
-        )}
+  const handleCancel = async () => {
+    if (!cancelTarget) return;
+    try {
+      await axios.post(`${API_BASE_URL}/patient/appointments/${cancelTarget.id}/cancel`, { reason: cancelReason }, { headers: authHeader() });
+      showNotification('Appointment cancelled. Refund initiated if applicable.', 'success');
+      setCancelTarget(null);
+      fetchApps();
+    } catch (err: any) {
+      showNotification(err.response?.data?.message || 'Unable to cancel', 'error');
+    }
+  };
+
+  const handleReschedule = async () => {
+    if (!reschedTarget || !newDate || !newSlot) return;
+    try {
+      await axios.put(`${API_BASE_URL}/patient/appointments/${reschedTarget.id}/reschedule`, { appointmentDate: newDate, timeSlot: newSlot }, { headers: authHeader() });
+      showNotification('Appointment rescheduled successfully.', 'success');
+      setReschedTarget(null);
+      fetchApps();
+    } catch (err: any) {
+      showNotification(err.response?.data?.message || 'Unable to reschedule', 'error');
+    }
+  };
+
+  const cols: ColumnDef<any>[] = [
+    { key: 'tokenNumber', header: 'Token', sortable: true, render: r => <span className="font-mono font-bold text-[#0B3B69]">{r.tokenNumber}</span> },
+    { key: 'doctor', header: 'Doctor', render: r => (
+      <div>
+        <p className="font-semibold text-slate-900">Dr. {r.doctor?.fullName}</p>
+        <p className="text-[11px] text-slate-500">{r.doctor?.specialization || r.department || 'General'}</p>
       </div>
-    </ModulePageLayout>
-  );
-};
-
-// ────────────────────────────────────────────────────────────────────────
-// 3. PRESCRIPTIONS PAGE
-// ────────────────────────────────────────────────────────────────────────
-export const PrescriptionsPage: React.FC = () => {
-  const { showNotification } = useNotification();
-  const [appointments, setAppointments] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const fetch = async () => {
-      try {
-        const token = localStorage.getItem('hms_token');
-        const res = await axios.get(`${API_BASE_URL}/patient/appointments`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        // filter completed appointments that contain prescription text
-        setAppointments(res.data.filter((a: any) => a.prescription));
-      } catch { } finally { setLoading(false); }
-    };
-    fetch();
-  }, []);
-
-  return (
-    <ModulePageLayout
-      breadcrumbs={[{ label: 'Patient Portal', path: '/patient/dashboard' }, { label: 'Prescriptions' }]}
-      title="My Prescriptions"
-      subtitle="Access active prescriptions, download pharmacy slips, or verify QR verification logs"
-    >
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 font-sans">
-        <div className="lg:col-span-2 flex flex-col gap-4">
-          {loading ? (
-            <div className="h-32 bg-slate-50 animate-pulse rounded-2xl" />
-          ) : appointments.length === 0 ? (
-            <PageCard>
-              <p className="text-xs text-slate-400 text-center py-6">No prescriptions issued by your doctors yet</p>
-            </PageCard>
-          ) : (
-            appointments.map(app => (
-              <PageCard key={app.id} className="hover:shadow-xs transition-shadow">
-                <div className="flex justify-between items-start border-b border-slate-100 pb-3 mb-3">
-                  <div>
-                    <h4 className="text-xs font-bold text-slate-800">Issued by Dr. {app.doctor?.fullName}</h4>
-                    <p className="text-[10px] text-slate-400 mt-0.5">{app.doctor?.specialization} · Date: {app.appointmentDate}</p>
-                  </div>
-                  <button onClick={() => window.open(`${REPORT_BASE_URL}/prescription/${app.id}`, '_blank')}
-                    className="flex items-center gap-1 px-2.5 py-1.5 bg-slate-50 hover:bg-blue-50 text-slate-600 hover:text-[#0A4D8C] text-[10px] font-bold rounded-lg transition-colors">
-                    <Download size={12} /> Download PDF
-                  </button>
-                </div>
-                <div className="bg-slate-50/50 rounded-xl p-3.5 border border-slate-100">
-                  <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Medications prescribed</span>
-                  <pre className="text-xs text-slate-600 font-mono whitespace-pre-wrap">{app.prescription}</pre>
-                </div>
-              </PageCard>
-            ))
+    )},
+    { key: 'appointmentDate', header: 'Date & Time', sortable: true, render: r => <span>{r.appointmentDate} • {r.timeSlot}</span> },
+    { key: 'status', header: 'Status', render: r => <StatusBadge status={r.status} /> },
+    { key: 'paymentStatus', header: 'Payment', render: r => <StatusBadge status={r.paymentStatus || 'UNPAID'} /> },
+    { key: 'actions', header: 'Actions', render: r => {
+      const active = !['COMPLETED', 'CANCELLED', 'REJECTED'].includes((r.status || '').toUpperCase());
+      return (
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {active && r.paymentStatus !== 'PAID' && (
+            <button onClick={() => setPayAppId(r.id)} className="px-2.5 py-1 bg-[#0B3B69] text-white text-[11px] font-semibold rounded hover:bg-[#082d52] inline-flex items-center gap-1">
+              <CreditCard size={12} /> Pay
+            </button>
           )}
+          {active && (
+            <>
+              <button onClick={() => { setReschedTarget(r); setNewDate(r.appointmentDate); }} className="px-2.5 py-1 bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-semibold rounded hover:bg-indigo-100 inline-flex items-center gap-1">
+                <RefreshCw size={12} /> Reschedule
+              </button>
+              <button onClick={() => setCancelTarget(r)} className="px-2.5 py-1 bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-semibold rounded hover:bg-rose-100 inline-flex items-center gap-1">
+                <XCircle size={12} /> Cancel
+              </button>
+            </>
+          )}
+          <a href={`${REPORT_BASE_URL}/appointment/${r.id}`} target="_blank" rel="noreferrer" className="p-1.5 border border-slate-200 rounded text-slate-600 hover:bg-slate-50" title="Download Confirmation PDF">
+            <Download size={13} />
+          </a>
         </div>
-
-        <PageCard className="h-fit">
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4 font-black">Digital QR Verification</h3>
-          <div className="border border-slate-100 rounded-2xl p-4 text-center flex flex-col items-center gap-3">
-            <QrCode size={110} className="text-slate-800" />
-            <p className="text-[10px] text-slate-400 leading-relaxed">Pharmacy clerks scan this code to authenticate the prescriptions and dispense medicines securely.</p>
-          </div>
-        </PageCard>
-      </div>
-    </ModulePageLayout>
-  );
-};
-
-// ────────────────────────────────────────────────────────────────────────
-// 4. RADIOLOGY REPORTS PAGE
-// ────────────────────────────────────────────────────────────────────────
-export const PatientRadiologyPage: React.FC = () => {
-  const { showNotification } = useNotification();
-  const [viewingImage, setViewingImage] = useState<string | null>(null);
-
-  const mockRadiology = [
-    { id: 1, name: 'Chest X-Ray PA View', category: 'X-RAY', date: '2026-07-24', status: 'COMPLETED', remarks: 'Normal lung fields, no active lesion.', fileUrl: 'https://images.unsplash.com/photo-1576086213369-97a306d36557?auto=format&fit=crop&q=80&w=600' },
-    { id: 2, name: 'Brain MRI T1/T2 Weighted', category: 'MRI', date: '2026-07-18', status: 'COMPLETED', remarks: 'No intracranial focal pathology.', fileUrl: 'https://images.unsplash.com/photo-1559757175-5700dde675bc?auto=format&fit=crop&q=80&w=600' }
+      );
+    }},
   ];
 
   return (
-    <ModulePageLayout
-      breadcrumbs={[{ label: 'Patient Portal', path: '/patient/dashboard' }, { label: 'Radiology' }]}
-      title="Radiology Reports"
-      subtitle="View medical imaging files (X-Ray, MRI, CT Scan) and clinical scan interpretations"
-    >
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 font-sans">
-        <div className="lg:col-span-2">
-          <PageCard>
-            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4 font-black">Imaging Records</h3>
-            <div className="flex flex-col gap-3">
-              {mockRadiology.map(r => (
-                <div key={r.id} className="p-4 border border-slate-100 rounded-2xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                  <div>
-                    <span className="px-2 py-0.5 rounded-md bg-purple-50 text-purple-600 text-[9px] font-black border border-purple-100">{r.category}</span>
-                    <h4 className="text-xs font-bold text-slate-800 mt-1.5">{r.name}</h4>
-                    <p className="text-[10px] text-slate-400 mt-0.5">Date: {r.date} · Remarks: {r.remarks}</p>
-                  </div>
-                  <div className="flex gap-2 self-stretch sm:self-auto justify-between">
-                    <button onClick={() => setViewingImage(r.fileUrl)}
-                      className="flex items-center gap-1 px-3 py-1.5 bg-slate-50 hover:bg-blue-50 text-slate-600 hover:text-[#0A4D8C] text-[10px] font-bold rounded-lg transition-colors">
-                      <Eye size={12} /> View Scan
-                    </button>
-                    <button onClick={() => showNotification('Radiology report downloaded', 'success')}
-                      className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50">
-                      <Download size={14} />
-                    </button>
-                  </div>
-                </div>
+    <div className="space-y-5">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900">My Appointments</h2>
+          <p className="text-xs text-slate-500 mt-0.5">Manage upcoming consultations, reschedule slots, cancel bookings, or download tokens</p>
+        </div>
+        <button onClick={() => navigate('/patient/appointments')} className="px-3.5 py-2 bg-[#0B3B69] text-white text-xs font-semibold rounded-lg hover:bg-[#082d52] inline-flex items-center gap-1.5">
+          <Plus size={14} /> Book New
+        </button>
+      </div>
+
+      <DataTable
+        data={appointments}
+        columns={cols}
+        loading={loading}
+        searchPlaceholder="Search token or doctor..."
+        searchFilter={(r, q) => (r.tokenNumber || '').toLowerCase().includes(q) || (r.doctor?.fullName || '').toLowerCase().includes(q)}
+      />
+
+      <EnterpriseModal open={!!cancelTarget} onClose={() => setCancelTarget(null)} title="Cancel Appointment" subtitle={`Token ${cancelTarget?.tokenNumber}`}>
+        <div className="space-y-4 text-sm">
+          <p className="text-xs text-slate-600">If you have already paid online, cancelling will automatically initiate a refund and release the slot.</p>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Cancellation Reason</label>
+            <select value={cancelReason} onChange={e => setCancelReason(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+              <option>Schedule conflict</option>
+              <option>Feeling better</option>
+              <option>Booked wrong doctor/department</option>
+              <option>Travel / Emergency</option>
+            </select>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button onClick={() => setCancelTarget(null)} className="px-4 py-2 bg-slate-100 rounded-lg text-xs font-semibold">Keep</button>
+            <button onClick={handleCancel} className="px-4 py-2 bg-rose-600 text-white rounded-lg text-xs font-semibold hover:bg-rose-700">Confirm Cancellation</button>
+          </div>
+        </div>
+      </EnterpriseModal>
+
+      <EnterpriseModal open={!!reschedTarget} onClose={() => setReschedTarget(null)} title="Reschedule Appointment" subtitle={`Dr. ${reschedTarget?.doctor?.fullName}`}>
+        <div className="space-y-4 text-sm">
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">New Date</label>
+            <input type="date" value={newDate} min={new Date().toISOString().split('T')[0]} onChange={e => setNewDate(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Available Time Slots</label>
+            <div className="grid grid-cols-3 gap-2">
+              {slots.map(s => (
+                <button
+                  key={s.timeSlot}
+                  disabled={!s.available}
+                  onClick={() => setNewSlot(s.timeSlot)}
+                  className={`py-2 rounded-lg text-xs font-semibold border ${
+                    !s.available ? 'bg-slate-100 text-slate-400 line-through' : newSlot === s.timeSlot ? 'bg-[#0B3B69] text-white border-[#0B3B69]' : 'bg-white border-slate-200'
+                  }`}
+                >
+                  {s.timeSlot}
+                </button>
               ))}
             </div>
-          </PageCard>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button onClick={() => setReschedTarget(null)} className="px-4 py-2 bg-slate-100 rounded-lg text-xs font-semibold">Cancel</button>
+            <button disabled={!newSlot} onClick={handleReschedule} className="px-4 py-2 bg-[#0B3B69] text-white rounded-lg text-xs font-semibold disabled:opacity-50">Confirm Reschedule</button>
+          </div>
         </div>
+      </EnterpriseModal>
 
-        <PageCard>
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3 font-black">PACS Medical Viewer</h3>
-          {viewingImage ? (
-            <div className="border border-slate-200 rounded-2xl overflow-hidden relative group">
-              <img src={viewingImage} alt="Radiographic Scan" className="w-full h-48 object-cover bg-slate-900" />
-              <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                <span className="text-[10px] font-bold text-white uppercase bg-black/60 px-3 py-1.5 rounded-full">Zoom View Enabled</span>
-              </div>
-            </div>
-          ) : (
-            <div className="h-48 border border-dashed border-slate-200 rounded-2xl flex flex-col items-center justify-center text-slate-400">
-              <Eye size={32} className="opacity-40 mb-2" />
-              <p className="text-[10px] text-center px-6">Click "View Scan" next to a radiographic record to render inside this viewport</p>
-            </div>
-          )}
-        </PageCard>
-      </div>
-    </ModulePageLayout>
+      <RazorpayCheckoutModal open={payAppId !== null} onClose={() => setPayAppId(null)} appointmentId={payAppId || undefined} paymentType="CONSULTATION" onSuccess={fetchApps} />
+    </div>
   );
 };
 
-// ────────────────────────────────────────────────────────────────────────
-// 5. MEDICINE REMINDER PAGE
-// ────────────────────────────────────────────────────────────────────────
+/* ── 2. DOCTOR DIRECTORY ── */
+export const MyDoctorsPage: React.FC = () => {
+  const navigate = useNavigate();
+  const [doctors, setDoctors] = useState<any[]>([]);
+  const [search, setSearch] = useState('');
+
+  useEffect(() => {
+    axios.get(`${API_BASE_URL}/doctors`, { headers: authHeader() }).then(r => setDoctors(r.data || []));
+  }, []);
+
+  const filtered = doctors.filter(d =>
+    `${d.fullName} ${d.specialization} ${d.department}`.toLowerCase().includes(search.toLowerCase())
+  );
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900">Doctor Directory</h2>
+          <p className="text-xs text-slate-500 mt-0.5">Browse SP Hospitals specialists, availability, and consultation fees</p>
+        </div>
+        <input
+          type="text"
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          placeholder="Search by name or specialization..."
+          className="px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-lg w-full sm:w-72"
+        />
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {filtered.map(doc => (
+          <div key={doc.hospitalId} className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs flex flex-col justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex items-start justify-between">
+                <div className="w-10 h-10 rounded-lg bg-[#0B3B69]/10 text-[#0B3B69] flex items-center justify-center">
+                  <Stethoscope size={18} />
+                </div>
+                <StatusBadge status={doc.statusAvailability || 'Available'} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Dr. {doc.fullName}</h3>
+                <p className="text-xs font-semibold text-teal-700">{doc.specialization || 'General Medicine'}</p>
+                <p className="text-xs text-slate-500 mt-1">{doc.qualification || 'MBBS, MD'} • {doc.experience || '10 Years'}</p>
+              </div>
+              <div className="text-xs text-slate-600 pt-2 border-t border-slate-100 space-y-1">
+                <div className="flex justify-between"><span>Hours</span><span className="font-medium">{doc.availableTime || '09:00 AM - 05:00 PM'}</span></div>
+                <div className="flex justify-between"><span>Consultation Fee</span><span className="font-bold text-[#0B3B69]">₹{doc.consultationFee || 500}</span></div>
+              </div>
+            </div>
+            <button onClick={() => navigate('/patient/appointments')} className="w-full py-2 bg-[#0B3B69] text-white text-xs font-semibold rounded-lg hover:bg-[#082d52]">
+              Book Appointment
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+/* ── 3. PRESCRIPTIONS ── */
+export const PrescriptionsPage: React.FC = () => {
+  const [apps, setApps] = useState<any[]>([]);
+  useEffect(() => {
+    axios.get(`${API_BASE_URL}/patient/appointments`, { headers: authHeader() })
+      .then(r => setApps((r.data || []).filter((a: any) => a.prescription && a.prescription.trim().length > 0)));
+  }, []);
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-xl font-bold text-slate-900">Prescriptions</h2>
+        <p className="text-xs text-slate-500 mt-0.5">Active and historical prescriptions with PDF downloads</p>
+      </div>
+      {apps.length === 0 ? (
+        <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-sm text-slate-400">No prescriptions recorded yet.</div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {apps.map(a => (
+            <div key={a.id} className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs space-y-3">
+              <div className="flex items-start justify-between">
+                <div>
+                  <p className="text-sm font-bold text-slate-900">Dr. {a.doctor?.fullName}</p>
+                  <p className="text-xs text-slate-500">{a.appointmentDate} • Token {a.tokenNumber}</p>
+                </div>
+                <a href={`${REPORT_BASE_URL}/prescription/${a.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#0B3B69] text-white text-xs font-semibold rounded-lg">
+                  <Download size={13} /> PDF
+                </a>
+              </div>
+              <div className="bg-slate-50 p-3 rounded-lg border border-slate-100 text-xs text-slate-700 whitespace-pre-line">
+                {a.prescription}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/* ── 4. MEDICINE REMINDERS (DB-Backed) ── */
 export const MedicineReminderPage: React.FC = () => {
   const { showNotification } = useNotification();
-  const [schedule, setSchedule] = useState([
-    { id: 1, name: 'Pantoprazole (40mg)', time: '08:00 AM', dose: '1 Tablet', taken: true, instructions: 'Before Food' },
-    { id: 2, name: 'Amoxicillin (500mg)', time: '02:00 PM', dose: '1 Capsule', taken: false, instructions: 'After Food' },
-    { id: 3, name: 'Paracetamol (650mg)', time: '09:00 PM', dose: '1 Tablet', taken: false, instructions: 'After Food (If Fever)' }
-  ]);
+  const [list, setList] = useState<any[]>([]);
+  const [form, setForm] = useState({ medicineName: '', dosage: '1 Tablet', frequency: 'Twice Daily', reminderTime: '08:00 AM' });
 
-  const toggleTaken = (id: number) => {
-    setSchedule(schedule.map(s => {
-      if (s.id === id) {
-        const next = !s.taken;
-        showNotification(next ? `${s.name} marked as taken.` : `${s.name} unmarked.`, 'success');
-        return { ...s, taken: next };
-      }
-      return s;
-    }));
+  const load = () => axios.get(`${API_BASE_URL}/patient/reminders`, { headers: authHeader() }).then(r => setList(r.data || []));
+  useEffect(() => { load(); }, []);
+
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await axios.post(`${API_BASE_URL}/patient/reminders`, form, { headers: authHeader() });
+    setForm({ medicineName: '', dosage: '1 Tablet', frequency: 'Twice Daily', reminderTime: '08:00 AM' });
+    showNotification('Medicine reminder saved', 'success');
+    load();
+  };
+
+  const toggle = async (id: number) => {
+    await axios.put(`${API_BASE_URL}/patient/reminders/${id}/toggle`, {}, { headers: authHeader() });
+    load();
+  };
+
+  const remove = async (id: number) => {
+    await axios.delete(`${API_BASE_URL}/patient/reminders/${id}`, { headers: authHeader() });
+    load();
   };
 
   return (
-    <ModulePageLayout
-      breadcrumbs={[{ label: 'Patient Portal', path: '/patient/dashboard' }, { label: 'Reminders' }]}
-      title="Medicine Reminders"
-      subtitle="Track your daily dosage schedules, log taken medicines, or setup refill alerts"
-    >
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 font-sans">
-        <div className="lg:col-span-2">
-          <PageCard>
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider font-black">Today's Dose Schedule</h3>
-              <span className="text-[10px] font-bold text-[#0A4D8C] bg-blue-50 px-2 py-0.5 rounded-md">
-                Progress: {schedule.filter(s => s.taken).length} / {schedule.length}
-              </span>
-            </div>
-            <div className="flex flex-col gap-2.5">
-              {schedule.map(s => (
-                <div key={s.id} onClick={() => toggleTaken(s.id)}
-                  className={`p-3.5 border rounded-2xl flex items-center justify-between cursor-pointer transition-all select-none ${
-                    s.taken ? 'bg-emerald-50/40 border-emerald-100 text-slate-400' : 'border-slate-100 hover:bg-slate-50 text-slate-800'
-                  }`}>
-                  <div className="flex items-center gap-3">
-                    <div className={`w-5 h-5 rounded-full border flex items-center justify-center transition-colors ${
-                      s.taken ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 bg-white'
-                    }`}>
-                      {s.taken && <CheckCircle2 size={12} />}
-                    </div>
-                    <div>
-                      <p className={`text-xs font-bold ${s.taken ? 'line-through text-slate-400' : 'text-slate-800'}`}>{s.name}</p>
-                      <p className="text-[10px] text-slate-400 mt-0.5">{s.dose} · {s.instructions}</p>
-                    </div>
-                  </div>
-                  <span className="text-[10px] font-mono font-bold text-slate-400">{s.time}</span>
-                </div>
-              ))}
-            </div>
-          </PageCard>
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-xl font-bold text-slate-900">Medicine Reminders</h2>
+        <p className="text-xs text-slate-500 mt-0.5">Manage your daily medication schedule</p>
+      </div>
+      <form onSubmit={add} className="bg-white rounded-xl border border-slate-200 p-4 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+        <div className="sm:col-span-2">
+          <label className="block text-xs font-semibold text-slate-600 mb-1">Medicine Name</label>
+          <input required value={form.medicineName} onChange={e => setForm({ ...form, medicineName: e.target.value })} placeholder="e.g. Metformin 500mg" className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg" />
         </div>
-
-        <PageCard className="h-fit border border-amber-100 bg-amber-50/10">
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle className="text-amber-600 mt-0.5" size={18} />
-            <div>
-              <h4 className="text-xs font-black text-amber-800 uppercase tracking-wider">Refill Reminder Alert</h4>
-              <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">Your <strong>Amoxicillin 500mg</strong> stock is running low. Please request a refill script or place a home delivery tracking request.</p>
-              <button onClick={() => showNotification('Refill order placed with pharmacy', 'success')}
-                className="mt-3 text-[10px] px-3 py-1.5 rounded-lg bg-[#D97706] text-white font-bold hover:bg-[#B45309] transition-colors">
-                Order Refill
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1">Dosage</label>
+          <input value={form.dosage} onChange={e => setForm({ ...form, dosage: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg" />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1">Time</label>
+          <input value={form.reminderTime} onChange={e => setForm({ ...form, reminderTime: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg" />
+        </div>
+        <button type="submit" className="py-2 px-4 bg-[#0B3B69] text-white text-xs font-semibold rounded-lg hover:bg-[#082d52]">Add Reminder</button>
+      </form>
+      <div className="space-y-2.5">
+        {list.map(r => (
+          <div key={r.id} className="bg-white rounded-xl border border-slate-200 p-4 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center"><Pill size={16} /></div>
+              <div>
+                <p className="text-sm font-bold text-slate-900">{r.medicineName} <span className="text-xs font-normal text-slate-500">({r.dosage})</span></p>
+                <p className="text-xs text-slate-500">{r.frequency} • {r.reminderTime}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button onClick={() => toggle(r.id)} className={`px-3 py-1 rounded-full text-xs font-semibold ${r.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                {r.active ? 'Active' : 'Paused'}
               </button>
+              <button onClick={() => remove(r.id)} className="p-1.5 text-slate-400 hover:text-rose-600"><Trash2 size={15} /></button>
             </div>
           </div>
-        </PageCard>
+        ))}
       </div>
-    </ModulePageLayout>
+    </div>
   );
 };
 
-// ────────────────────────────────────────────────────────────────────────
-// 6. HEALTH DASHBOARD PAGE
-// ────────────────────────────────────────────────────────────────────────
+/* ── 5. HEALTH & BMI ANALYTICS (DB-Backed) ── */
 export const HealthDashboardPage: React.FC = () => {
   const { showNotification } = useNotification();
-  const [sugar, setSugar] = useState('98');
-  const [systolic, setSystolic] = useState('120');
+  const [metrics, setMetrics] = useState<any[]>([]);
+  const [form, setForm] = useState({ weightKg: '70', heightCm: '172', bloodPressure: '120/80', bloodSugar: '95', heartRate: '72' });
 
-  const trends = [
-    { name: '10 Jul', sugar: 95, systolic: 118 },
-    { name: '15 Jul', sugar: 102, systolic: 120 },
-    { name: '20 Jul', sugar: 98, systolic: 119 },
-    { name: '25 Jul', sugar: 100, systolic: 122 }
-  ];
+  const load = () => axios.get(`${API_BASE_URL}/patient/health-metrics`, { headers: authHeader() }).then(r => setMetrics(r.data || []));
+  useEffect(() => { load(); }, []);
 
-  const handleLog = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    showNotification('Vitals metric logged and saved in medical trend analytics.', 'success');
+    await axios.post(`${API_BASE_URL}/patient/health-metrics`, {
+      ...form,
+      weightKg: Number(form.weightKg),
+      heightCm: Number(form.heightCm),
+      bloodSugar: Number(form.bloodSugar),
+      heartRate: Number(form.heartRate),
+      recordedDate: new Date().toISOString().split('T')[0],
+    }, { headers: authHeader() });
+    showNotification('Health metric recorded', 'success');
+    load();
   };
 
+  const latest = metrics[0];
   return (
-    <ModulePageLayout
-      breadcrumbs={[{ label: 'Patient Portal', path: '/patient/dashboard' }, { label: 'Health Dashboard' }]}
-      title="Health Dashboard"
-      subtitle="Log health indices (Weight, BP, Sugar) and monitor historical biometric graphs"
-    >
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 font-sans">
-        <div className="lg:col-span-2 flex flex-col gap-4">
-          <PageCard>
-            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4 font-black">Biometric Tracking Trends</h3>
-            <div className="h-56 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={trends} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="colorSugar" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#0A4D8C" stopOpacity={0.4}/>
-                      <stop offset="95%" stopColor="#0A4D8C" stopOpacity={0}/>
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                  <XAxis dataKey="name" stroke="#94a3b8" style={{ fontSize: 9, fontWeight: 'bold' }} />
-                  <YAxis stroke="#94a3b8" style={{ fontSize: 9, fontWeight: 'bold' }} />
-                  <Tooltip contentStyle={{ fontSize: 11, borderRadius: 12, borderColor: '#f1f5f9' }} />
-                  <Area type="monotone" dataKey="sugar" name="Blood Sugar (mg/dL)" stroke="#0A4D8C" fillOpacity={1} fill="url(#colorSugar)" strokeWidth={2} />
-                  <Area type="monotone" dataKey="systolic" name="BP Systolic (mmHg)" stroke="#00A6B4" fillOpacity={0} strokeWidth={2} />
-                </AreaChart>
-              </ResponsiveContainer>
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-xl font-bold text-slate-900">Health & BMI Analytics</h2>
+        <p className="text-xs text-slate-500 mt-0.5">Track your BMI, blood pressure, blood sugar, and heart rate over time</p>
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <form onSubmit={submit} className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+          <h3 className="text-sm font-bold text-slate-900">Log New Measurement</h3>
+          <div className="grid grid-cols-2 gap-3 text-sm">
+            <div><label className="text-xs font-semibold text-slate-600">Weight (kg)</label><input type="number" step="0.1" value={form.weightKg} onChange={e => setForm({ ...form, weightKg: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg mt-1" /></div>
+            <div><label className="text-xs font-semibold text-slate-600">Height (cm)</label><input type="number" value={form.heightCm} onChange={e => setForm({ ...form, heightCm: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg mt-1" /></div>
+            <div><label className="text-xs font-semibold text-slate-600">BP (mmHg)</label><input value={form.bloodPressure} onChange={e => setForm({ ...form, bloodPressure: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg mt-1" /></div>
+            <div><label className="text-xs font-semibold text-slate-600">Blood Sugar</label><input type="number" value={form.bloodSugar} onChange={e => setForm({ ...form, bloodSugar: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg mt-1" /></div>
+          </div>
+          <button type="submit" className="w-full py-2.5 bg-[#0B3B69] text-white text-xs font-semibold rounded-lg">Calculate BMI & Save</button>
+          {latest && (
+            <div className="p-3 bg-teal-50 border border-teal-200 rounded-lg text-xs text-teal-900">
+              Latest BMI: <strong className="text-sm">{latest.bmi}</strong> ({latest.bmi < 18.5 ? 'Underweight' : latest.bmi < 25 ? 'Normal' : latest.bmi < 30 ? 'Overweight' : 'Obese'})
             </div>
-          </PageCard>
+          )}
+        </form>
+        <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-5">
+          <h3 className="text-sm font-bold text-slate-900 mb-4">BMI & Weight Trend</h3>
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={[...metrics].reverse()}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                <XAxis dataKey="recordedDate" tick={{ fontSize: 11 }} />
+                <YAxis tick={{ fontSize: 11 }} />
+                <Tooltip />
+                <Area type="monotone" dataKey="bmi" stroke="#0B3B69" fill="#0B3B69" fillOpacity={0.12} name="BMI" />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
         </div>
-
-        <PageCard className="h-fit">
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4 font-black">Record Daily Metrics</h3>
-          <form onSubmit={handleLog} className="flex flex-col gap-3">
-            <div>
-              <label className="text-[9px] font-bold text-slate-400 uppercase block mb-1">Blood Sugar (Fastings)</label>
-              <input type="number" value={sugar} onChange={e => setSugar(e.target.value)} placeholder="mg/dL" required
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#0A4D8C]/10" />
-            </div>
-            <div>
-              <label className="text-[9px] font-bold text-slate-400 uppercase block mb-1">Systolic Blood Pressure</label>
-              <input type="number" value={systolic} onChange={e => setSystolic(e.target.value)} placeholder="mmHg" required
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#0A4D8C]/10" />
-            </div>
-            <button type="submit"
-              className="py-2 rounded-xl bg-[#0A4D8C] text-white text-xs font-bold hover:bg-blue-800 transition-colors">
-              Submit Vitals Log
-            </button>
-          </form>
-        </PageCard>
       </div>
-    </ModulePageLayout>
+    </div>
   );
 };
 
-// ────────────────────────────────────────────────────────────────────────
-// 7. HEALTH TIMELINE PAGE
-// ────────────────────────────────────────────────────────────────────────
-export const HealthTimelinePage: React.FC = () => {
-  const timelineEvents = [
-    { date: '2026-07-24', type: 'Prescription Issued', desc: 'Dr. Mahesh issued Paracetamol Rx.', icon: <FileText size={12} />, color: 'bg-blue-50 text-[#0A4D8C] border-blue-100' },
-    { date: '2026-07-24', type: 'Lab Request', desc: 'Requested Complete Blood Count test.', icon: <FlaskConical size={12} />, color: 'bg-purple-50 text-purple-600 border-purple-100' },
-    { date: '2026-07-22', type: 'Consultation Complete', desc: 'Completed OPD consult checkup.', icon: <Stethoscope size={12} />, color: 'bg-emerald-50 text-emerald-600 border-emerald-100' },
-    { date: '2026-07-10', type: 'System Registration', desc: 'Registered patient account portal.', icon: <ShieldCheck size={12} />, color: 'bg-slate-50 text-slate-600 border-slate-100' }
-  ];
-
-  return (
-    <ModulePageLayout
-      breadcrumbs={[{ label: 'Patient Portal', path: '/patient/dashboard' }, { label: 'Health Timeline' }]}
-      title="Health Timeline"
-      subtitle="Trace your medical history events, appointments, and report check-ins in chronological order"
-    >
-      <div className="max-w-xl mx-auto font-sans">
-        <PageCard>
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-5 font-black">Patient Care Timeline</h3>
-          <div className="relative border-l border-slate-100 ml-3 pl-6 space-y-5">
-            {timelineEvents.map((evt, idx) => (
-              <div key={idx} className="relative">
-                <span className={`absolute left-[-35px] top-0 w-6 h-6 rounded-full border flex items-center justify-center ${evt.color}`}>
-                  {evt.icon}
-                </span>
-                <span className="text-[10px] font-bold text-slate-400 font-mono block">{evt.date}</span>
-                <h4 className="text-xs font-bold text-slate-800 mt-0.5">{evt.type}</h4>
-                <p className="text-xs text-slate-500 mt-0.5">{evt.desc}</p>
-              </div>
-            ))}
-          </div>
-        </PageCard>
-      </div>
-    </ModulePageLayout>
-  );
-};
-
-// ────────────────────────────────────────────────────────────────────────
-// 8. EMERGENCY INFORMATION PAGE
-// ────────────────────────────────────────────────────────────────────────
-export const EmergencyInfoPage: React.FC = () => {
-  const { showNotification } = useNotification();
-  return (
-    <ModulePageLayout
-      breadcrumbs={[{ label: 'Patient Portal', path: '/patient/dashboard' }, { label: 'Emergency Info' }]}
-      title="Emergency Information"
-      subtitle="View high-visibility SOS dispatch numbers, blood group indices, and emergency contacts"
-    >
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 font-sans">
-        <PageCard className="border border-rose-100 bg-rose-50/5">
-          <h3 className="text-xs font-bold text-rose-600 uppercase tracking-wider mb-4 flex items-center gap-1.5 font-black">
-            <AlertCircle size={16} /> SOS Dispatch Center
-          </h3>
-          <div className="space-y-2">
-            <div className="p-3 bg-white border border-rose-100 rounded-xl flex justify-between items-center text-xs">
-              <span className="font-semibold text-slate-600">Ambulance Line:</span>
-              <strong className="text-rose-600 font-mono font-bold">+1 (555) 911-0000</strong>
-            </div>
-            <div className="p-3 bg-white border border-rose-100 rounded-xl flex justify-between items-center text-xs">
-              <span className="font-semibold text-slate-600">Duty Doctor Desk:</span>
-              <strong className="text-rose-600 font-mono font-bold">+1 (555) 911-0200</strong>
-            </div>
-          </div>
-        </PageCard>
-
-        <PageCard>
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4 font-black">Healthcare ID Medical Card</h3>
-          <div className="border border-slate-100 rounded-2xl p-4 bg-slate-50/40 space-y-2.5 text-xs">
-            <div className="flex justify-between"><span className="text-slate-400">Blood Group:</span> <strong className="text-slate-700">O Positive (O+)</strong></div>
-            <div className="flex justify-between"><span className="text-slate-400">Allergies:</span> <strong className="text-rose-500">Penicillin, Peanuts</strong></div>
-            <div className="flex justify-between"><span className="text-slate-400">Chronic Cond:</span> <strong className="text-slate-700">Hypertension</strong></div>
-            <button onClick={() => showNotification('Emergency Medical Card downloaded.', 'success')}
-              className="w-full py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold transition-all mt-2">
-              Download Health ID Card
-            </button>
-          </div>
-        </PageCard>
-
-        <PageCard>
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4 font-black">Emergency Contact Details</h3>
-          <div className="text-xs space-y-2">
-            <div>
-              <p className="text-[10px] text-slate-400 block uppercase font-bold">Primary Kin Relation</p>
-              <p className="font-bold text-slate-800 mt-0.5">Sarah Mahesh (Spouse)</p>
-              <p className="text-slate-500 font-mono">+1 (555) 911-0099</p>
-            </div>
-          </div>
-        </PageCard>
-      </div>
-    </ModulePageLayout>
-  );
-};
-
-// ────────────────────────────────────────────────────────────────────────
-// 9. FAMILY MEMBERS PAGE
-// ────────────────────────────────────────────────────────────────────────
+/* ── 6. FAMILY & INSURANCE (DB-Backed) ── */
 export const FamilyMembersPage: React.FC = () => {
   const { showNotification } = useNotification();
-  const [members, setMembers] = useState([
-    { id: 1, name: 'Sarah Mahesh', relation: 'Spouse', hospitalId: 'P102', sharedRecords: true },
-    { id: 2, name: 'Aarav Mahesh', relation: 'Son', hospitalId: 'P103', sharedRecords: false }
-  ]);
+  const [members, setMembers] = useState<any[]>([]);
+  const [form, setForm] = useState({ fullName: '', relationship: 'Spouse', age: '30', gender: 'Female', bloodGroup: 'O+', phone: '' });
 
-  const toggleShare = (id: number) => {
-    setMembers(members.map(m => {
-      if (m.id === id) {
-        showNotification(`Medical records sharing permission toggled.`, 'success');
-        return { ...m, sharedRecords: !m.sharedRecords };
-      }
-      return m;
-    }));
+  const load = () => axios.get(`${API_BASE_URL}/patient/family`, { headers: authHeader() }).then(r => setMembers(r.data || []));
+  useEffect(() => { load(); }, []);
+
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await axios.post(`${API_BASE_URL}/patient/family`, { ...form, age: Number(form.age) }, { headers: authHeader() });
+    setForm({ fullName: '', relationship: 'Spouse', age: '30', gender: 'Female', bloodGroup: 'O+', phone: '' });
+    showNotification('Family member added', 'success');
+    load();
   };
 
   return (
-    <ModulePageLayout
-      breadcrumbs={[{ label: 'Patient Portal', path: '/patient/dashboard' }, { label: 'Family Members' }]}
-      title="Family Members & Dependents"
-      subtitle="Manage family dependents profiles, book appointments for kin, or configure shared health records"
-    >
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 font-sans">
-        <div className="lg:col-span-2">
-          <PageCard>
-            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4 font-black">Registered Dependents</h3>
-            <div className="flex flex-col gap-3">
-              {members.map(m => (
-                <div key={m.id} className="p-4 border border-slate-100 rounded-2xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                  <div>
-                    <h4 className="text-xs font-bold text-slate-800">{m.name}</h4>
-                    <p className="text-[10px] text-slate-400 mt-0.5">Relation: {m.relation} · Patient ID: {m.hospitalId}</p>
-                  </div>
-                  <div className="flex gap-2 self-stretch sm:self-auto justify-between">
-                    <button onClick={() => toggleShare(m.id)}
-                      className={`text-[10px] px-2.5 py-1.5 rounded-lg border font-bold transition-colors ${
-                        m.sharedRecords ? 'border-emerald-200 text-emerald-600 bg-emerald-50/30' : 'border-slate-200 text-slate-500'
-                      }`}>
-                      {m.sharedRecords ? 'Shared Records Active' : 'Enable Sharing'}
-                    </button>
-                    <button onClick={() => showNotification(`Initiating booking for ${m.name}`, 'info')}
-                      className="text-[10px] px-3 py-1.5 rounded-lg bg-[#0A4D8C] text-white font-bold hover:bg-blue-800 transition-colors">
-                      Book Visit
-                    </button>
-                  </div>
-                </div>
-              ))}
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-xl font-bold text-slate-900">Family Member Profiles</h2>
+        <p className="text-xs text-slate-500 mt-0.5">Manage dependent family members linked to your SP Hospitals account</p>
+      </div>
+      <form onSubmit={add} className="bg-white rounded-xl border border-slate-200 p-4 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+        <div className="sm:col-span-2"><label className="text-xs font-semibold text-slate-600">Full Name</label><input required value={form.fullName} onChange={e => setForm({ ...form, fullName: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg mt-1" /></div>
+        <div><label className="text-xs font-semibold text-slate-600">Relationship</label><select value={form.relationship} onChange={e => setForm({ ...form, relationship: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg mt-1 bg-white"><option>Spouse</option><option>Child</option><option>Parent</option><option>Sibling</option></select></div>
+        <div><label className="text-xs font-semibold text-slate-600">Blood Group</label><input value={form.bloodGroup} onChange={e => setForm({ ...form, bloodGroup: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg mt-1" /></div>
+        <button type="submit" className="py-2 px-4 bg-[#0B3B69] text-white text-xs font-semibold rounded-lg">Add Member</button>
+      </form>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {members.map(m => (
+          <div key={m.id} className="bg-white rounded-xl border border-slate-200 p-4 flex items-start justify-between">
+            <div>
+              <p className="text-sm font-bold text-slate-900">{m.fullName}</p>
+              <p className="text-xs text-teal-700 font-semibold">{m.relationship} • {m.age} yrs</p>
+              <p className="text-xs text-slate-500 mt-1">Blood: {m.bloodGroup}</p>
             </div>
-          </PageCard>
-        </div>
-
-        <PageCard className="h-fit">
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3 font-black">Add Family Member</h3>
-          <button onClick={() => showNotification('Adding new dependent is not allowed in demo sandbox.', 'warning')}
-            className="w-full py-2.5 rounded-xl border-2 border-dashed border-[#0A4D8C]/20 hover:border-[#0A4D8C]/40 text-[#0A4D8C] font-bold text-xs flex items-center justify-center gap-1.5 transition-colors">
-            <Plus size={14} /> Register Dependent Profile
-          </button>
-        </PageCard>
+            <button onClick={() => axios.delete(`${API_BASE_URL}/patient/family/${m.id}`, { headers: authHeader() }).then(load)} className="text-slate-400 hover:text-rose-600"><Trash2 size={15} /></button>
+          </div>
+        ))}
       </div>
-    </ModulePageLayout>
+    </div>
   );
 };
 
-// ────────────────────────────────────────────────────────────────────────
-// 10. NOTIFICATIONS PAGE
-// ────────────────────────────────────────────────────────────────────────
-export const NotificationsPage: React.FC = () => {
-  const [alerts, setAlerts] = useState([
-    { id: 1, type: 'INFO', text: 'Diagnostic CBC lab report is compiled and ready for download.', time: '2 hours ago', read: false },
-    { id: 2, type: 'WARN', text: 'Invoice INV10002 consultation fee payment is outstanding.', time: '1 day ago', read: true }
-  ]);
-
-  const markAll = () => {
-    setAlerts(alerts.map(a => ({ ...a, read: true })));
-  };
-
-  return (
-    <ModulePageLayout
-      breadcrumbs={[{ label: 'Patient Portal', path: '/patient/dashboard' }, { label: 'Notifications' }]}
-      title="Alert Center & Notifications"
-      subtitle="Access operational announcements, laboratory availability notifications, and billing triggers"
-    >
-      <div className="max-w-xl mx-auto font-sans">
-        <PageCard>
-          <div className="flex justify-between items-center mb-4 border-b border-slate-50 pb-2">
-            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider font-black">Active Alert Inbox</h3>
-            <button onClick={markAll} className="text-[10px] text-[#0A4D8C] font-bold hover:underline">Mark all read</button>
-          </div>
-          <div className="flex flex-col gap-2.5">
-            {alerts.map(a => (
-              <div key={a.id} className={`p-3 border rounded-2xl flex items-start gap-3 transition-colors ${
-                a.read ? 'bg-slate-50/40 border-slate-100 opacity-60' : 'border-blue-100 bg-blue-50/10'
-              }`}>
-                <Bell size={14} className={a.read ? 'text-slate-400' : 'text-[#0A4D8C] mt-0.5'} />
-                <div className="flex-1">
-                  <p className="text-xs text-slate-700 font-medium leading-relaxed">{a.text}</p>
-                  <span className="text-[9px] text-slate-400 block mt-1 font-mono">{a.time}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </PageCard>
-      </div>
-    </ModulePageLayout>
-  );
-};
-
-// ────────────────────────────────────────────────────────────────────────
-// 11. DOWNLOADS PAGE
-// ────────────────────────────────────────────────────────────────────────
-export const DownloadsPage: React.FC = () => {
-  const [appointments, setAppointments] = useState<any[]>([]);
-  const [bills, setBills] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const fetch = async () => {
-      try {
-        const token = localStorage.getItem('hms_token');
-        const headers = { Authorization: `Bearer ${token}` };
-        const [appRes, billRes] = await Promise.all([
-          axios.get(`${API_BASE_URL}/patient/appointments`, { headers }),
-          axios.get(`${API_BASE_URL}/patient/bills`, { headers })
-        ]);
-        setAppointments(appRes.data);
-        setBills(billRes.data);
-      } catch { } finally { setLoading(false); }
-    };
-    fetch();
-  }, []);
-
-  return (
-    <ModulePageLayout
-      breadcrumbs={[{ label: 'Patient Portal', path: '/patient/dashboard' }, { label: 'Downloads' }]}
-      title="Document Downloads Hub"
-      subtitle="Retrieve official medical prescriptions, lab reports, billing receipt slips, or medical cards"
-    >
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 font-sans">
-        <PageCard>
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4 font-black">Prescription & Booking PDFs</h3>
-          <div className="flex flex-col gap-2.5">
-            {loading ? (
-              <div className="h-12 bg-slate-50 animate-pulse rounded-xl" />
-            ) : appointments.length === 0 ? (
-              <p className="text-xs text-slate-400 text-center py-4">No records found</p>
-            ) : (
-              appointments.map(app => (
-                <div key={app.id} className="p-3 border border-slate-100 rounded-xl flex justify-between items-center text-xs">
-                  <div>
-                    <p className="font-bold text-slate-700">Dr. {app.doctor?.fullName}</p>
-                    <p className="text-[10px] text-slate-400">{app.appointmentDate}</p>
-                  </div>
-                  <div className="flex gap-2">
-                    <button onClick={() => window.open(`${REPORT_BASE_URL}/appointment/${app.id}`, '_blank')}
-                      className="px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded-lg font-bold text-[10px] transition-colors">
-                      Booking PDF
-                    </button>
-                    {app.prescription && (
-                      <button onClick={() => window.open(`${REPORT_BASE_URL}/prescription/${app.id}`, '_blank')}
-                        className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-[#0A4D8C] rounded-lg font-bold text-[10px] transition-colors">
-                        Prescription
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </PageCard>
-
-        <PageCard>
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4 font-black">Invoices & Payment Receipts</h3>
-          <div className="flex flex-col gap-2.5">
-            {loading ? (
-              <div className="h-12 bg-slate-50 animate-pulse rounded-xl" />
-            ) : bills.length === 0 ? (
-              <p className="text-xs text-slate-400 text-center py-4">No billing records found</p>
-            ) : (
-              bills.map(b => (
-                <div key={b.id} className="p-3 border border-slate-100 rounded-xl flex justify-between items-center text-xs">
-                  <div>
-                    <span className="font-mono text-slate-600 font-bold">INV{String(b.id).padStart(5,'0')}</span>
-                    <p className="text-[10px] text-slate-400 mt-0.5">Total Amount: ₹ {b.totalAmount}</p>
-                  </div>
-                  {b.status === 'PAID' ? (
-                    <button onClick={() => window.open(`${REPORT_BASE_URL}/invoice/${b.id}`, '_blank')}
-                      className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-600 rounded-lg font-bold text-[10px] transition-colors">
-                      Download Receipt
-                    </button>
-                  ) : (
-                    <span className="text-[10px] text-slate-400 font-bold">Pending Payment</span>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-        </PageCard>
-      </div>
-    </ModulePageLayout>
-  );
-};
-
-// ────────────────────────────────────────────────────────────────────────
-// 12. FEEDBACK & REVIEWS PAGE
-// ────────────────────────────────────────────────────────────────────────
+/* ── 7. FEEDBACK & COMPLAINTS (DB-Backed) ── */
 export const FeedbackPage: React.FC = () => {
   const { showNotification } = useNotification();
-  const [rating, setRating] = useState(5);
-  const [comment, setComment] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const [items, setItems] = useState<any[]>([]);
+  const [form, setForm] = useState({ category: 'FEEDBACK', department: 'General Medicine', rating: 5, subject: '', message: '' });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const load = () => axios.get(`${API_BASE_URL}/patient/feedback`, { headers: authHeader() }).then(r => setItems(r.data || []));
+  useEffect(() => { load(); }, []);
+
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
-    setTimeout(() => {
-      showNotification('Thank you for rating our hospital services.', 'success');
-      setComment('');
-      setSubmitting(false);
-    }, 800);
+    await axios.post(`${API_BASE_URL}/patient/feedback`, form, { headers: authHeader() });
+    setForm({ category: 'FEEDBACK', department: 'General Medicine', rating: 5, subject: '', message: '' });
+    showNotification('Thank you! Your feedback has been submitted.', 'success');
+    load();
   };
 
   return (
-    <ModulePageLayout
-      breadcrumbs={[{ label: 'Patient Portal', path: '/patient/dashboard' }, { label: 'Feedback' }]}
-      title="Feedback & Service Reviews"
-      subtitle="Rate clinical consultants, share care feedback, or report facilities quality indices"
-    >
-      <div className="max-w-md mx-auto font-sans">
-        <PageCard>
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4 font-black">Submit Patient Review</h3>
-          <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-            <div>
-              <label className="text-[9px] font-bold text-slate-400 uppercase block mb-1">Quality Rating</label>
-              <div className="flex gap-1.5">
-                {[1, 2, 3, 4, 5].map(val => (
-                  <button key={val} type="button" onClick={() => setRating(val)}
-                    className="p-1 text-amber-400 hover:scale-110 transition-transform">
-                    <Star size={24} fill={val <= rating ? '#fbbf24' : 'none'} />
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label className="text-[9px] font-bold text-slate-400 uppercase block mb-1">Feedback Comments</label>
-              <textarea value={comment} onChange={e => setComment(e.target.value)} required rows={4}
-                placeholder="Share your experience with our doctor, clinical nurses or outpatient room facility..."
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-[#0A4D8C]/10" />
-            </div>
-            <button type="submit" disabled={submitting}
-              className="py-2.5 rounded-xl bg-[#0A4D8C] text-white font-bold text-xs hover:bg-blue-800 transition-colors disabled:opacity-60">
-              {submitting ? 'Submitting Review...' : 'Submit Feedback'}
-            </button>
-          </form>
-        </PageCard>
-      </div>
-    </ModulePageLayout>
-  );
-};
-
-// ────────────────────────────────────────────────────────────────────────
-// 13. MESSAGES & SUPPORT PAGE
-// ────────────────────────────────────────────────────────────────────────
-export const SupportPage: React.FC = () => {
-  const { showNotification } = useNotification();
-  const [ticketSubject, setTicketSubject] = useState('');
-  const [ticketDesc, setTicketDesc] = useState('');
-
-  const handleSupport = (e: React.FormEvent) => {
-    e.preventDefault();
-    showNotification('Support ticket raised. Team will review shortly.', 'success');
-    setTicketSubject(''); setTicketDesc('');
-  };
-
-  const faqs = [
-    { q: 'How can I download my radiology report scans?', a: 'Go to the PACS Imaging/Radiology reports module, click "View Scan" or "Download PDF" directly in the list.' },
-    { q: 'Can I pay medical invoices using online UPI?', a: 'Yes! Navigate to the Bills & Payments module, select any unpaid invoice card, and authorize UPI payment clearance.' }
-  ];
-
-  return (
-    <ModulePageLayout
-      breadcrumbs={[{ label: 'Patient Portal', path: '/patient/dashboard' }, { label: 'Support' }]}
-      title="Messages & Support Desk"
-      subtitle="Submit patient support tickets, view FAQ accordions, or get receptionist callbacks"
-    >
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 font-sans">
-        <PageCard className="lg:col-span-2">
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4 font-black">Raise Support Ticket</h3>
-          <form onSubmit={handleSupport} className="flex flex-col gap-3">
-            <div>
-              <label className="text-[9px] font-bold text-slate-400 uppercase block mb-1">Subject Topic</label>
-              <input type="text" value={ticketSubject} onChange={e => setTicketSubject(e.target.value)} required placeholder="e.g. Appointment billing issue..."
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#0A4D8C]/10" />
-            </div>
-            <div>
-              <label className="text-[9px] font-bold text-slate-400 uppercase block mb-1">Details / Description</label>
-              <textarea value={ticketDesc} onChange={e => setTicketDesc(e.target.value)} required rows={4}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-[#0A4D8C]/10" />
-            </div>
-            <button type="submit"
-              className="py-2.5 rounded-xl bg-[#0A4D8C] text-white text-xs font-bold hover:bg-blue-800 transition-colors">
-              Submit Ticket
-            </button>
-          </form>
-        </PageCard>
-
-        <PageCard>
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3 font-black">Frequently Asked Questions</h3>
-          <div className="space-y-3.5 text-xs">
-            {faqs.map((f, i) => (
-              <div key={i} className="border-b border-slate-50 pb-2.5 last:border-0 last:pb-0">
-                <p className="font-bold text-slate-700 flex items-center gap-1"><HelpCircle size={13} className="text-[#0A4D8C]" /> {f.q}</p>
-                <p className="text-slate-500 mt-1 leading-relaxed">{f.a}</p>
-              </div>
-            ))}
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <form onSubmit={submit} className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+        <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2"><MessageSquareHeart size={18} className="text-teal-600" /> Submit Feedback or Complaint</h2>
+        <div className="grid grid-cols-2 gap-3 text-sm">
+          <div><label className="text-xs font-semibold text-slate-600">Type</label><select value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg mt-1 bg-white"><option value="FEEDBACK">Feedback</option><option value="COMPLAINT">Complaint</option><option value="SUGGESTION">Suggestion</option></select></div>
+          <div><label className="text-xs font-semibold text-slate-600">Rating (1-5)</label><input type="number" min={1} max={5} value={form.rating} onChange={e => setForm({ ...form, rating: Number(e.target.value) })} className="w-full px-3 py-2 border border-slate-200 rounded-lg mt-1" /></div>
+        </div>
+        <div><label className="text-xs font-semibold text-slate-600">Subject</label><input required value={form.subject} onChange={e => setForm({ ...form, subject: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg mt-1" /></div>
+        <div><label className="text-xs font-semibold text-slate-600">Details</label><textarea required rows={3} value={form.message} onChange={e => setForm({ ...form, message: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg mt-1" /></div>
+        <button type="submit" className="px-4 py-2 bg-[#0B3B69] text-white text-xs font-semibold rounded-lg">Submit</button>
+      </form>
+      <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+        <h3 className="text-sm font-bold text-slate-900">Your Submissions</h3>
+        {items.length === 0 ? <p className="text-xs text-slate-400">No submissions yet.</p> : items.map(i => (
+          <div key={i.id} className="p-3 rounded-lg bg-slate-50 border border-slate-100">
+            <div className="flex justify-between items-center"><p className="text-xs font-bold text-slate-800">{i.subject}</p><StatusBadge status={i.status} /></div>
+            <p className="text-xs text-slate-600 mt-1">{i.message}</p>
           </div>
-        </PageCard>
+        ))}
       </div>
-    </ModulePageLayout>
+    </div>
   );
 };
 
-// ────────────────────────────────────────────────────────────────────────
-// 14. HOSPITAL NAVIGATION PAGE
-// ────────────────────────────────────────────────────────────────────────
-export const HospitalNavigationPage: React.FC = () => {
-  const maps = [
-    { dept: 'Outpatient Department (OPD)', floor: 'Ground Floor, Wing A', room: 'OPD Chambers 101–110' },
-    { dept: 'Main Pathology Lab', floor: 'First Floor, Wing B', room: 'Diagnostics Center' },
-    { dept: 'Radiology & Scanning (X-Ray/MRI)', floor: 'Lower Ground Floor, Wing C', room: 'PACS Center Room 14' }
-  ];
-
-  return (
-    <ModulePageLayout
-      breadcrumbs={[{ label: 'Patient Portal', path: '/patient/dashboard' }, { label: 'Navigation' }]}
-      title="Hospital Indoor Directions"
-      subtitle="View OPD room locations, department floors, ward chambers, or pharmacy corridors"
-    >
-      <div className="max-w-xl mx-auto font-sans">
-        <PageCard>
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4 font-black">Indoor Directory Map</h3>
-          <div className="flex flex-col gap-3">
-            {maps.map((m, idx) => (
-              <div key={idx} className="p-3.5 border border-slate-100 rounded-2xl flex items-start gap-3">
-                <MapPin size={16} className="text-orange-500 mt-0.5" />
-                <div>
-                  <h4 className="text-xs font-bold text-slate-800">{m.dept}</h4>
-                  <p className="text-[10px] text-slate-400 mt-0.5">{m.floor} · {m.room}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </PageCard>
-      </div>
-    </ModulePageLayout>
-  );
-};
-
-// ────────────────────────────────────────────────────────────────────────
-// 15. INSURANCE MANAGEMENT PAGE
-// ────────────────────────────────────────────────────────────────────────
-export const InsurancePage: React.FC = () => {
-  const { showNotification } = useNotification();
-  const mockClaim = { provider: 'MediCare Allianz', policy: 'POL-9923841', approvedAmount: '₹ 15,000', status: 'CLAIM APPROVED' };
-
-  return (
-    <ModulePageLayout
-      breadcrumbs={[{ label: 'Patient Portal', path: '/patient/dashboard' }, { label: 'Insurance' }]}
-      title="Insurance Policy Claims"
-      subtitle="View corporate provider coverages, upload claim scripts, or check coverage settlements"
-    >
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 font-sans">
-        <PageCard>
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4 font-black">Active Coverage Policy</h3>
-          <div className="p-4 border border-slate-100 rounded-2xl bg-slate-50/40 text-xs space-y-2.5">
-            <div className="flex justify-between"><span className="text-slate-400">TPA Provider:</span> <strong className="text-slate-700">{mockClaim.provider}</strong></div>
-            <div className="flex justify-between"><span className="text-slate-400">Policy Number:</span> <strong className="text-slate-700 font-mono">{mockClaim.policy}</strong></div>
-            <div className="flex justify-between"><span className="text-slate-400">Coverage Status:</span> <strong className="text-emerald-600 font-bold">{mockClaim.status}</strong></div>
-            <div className="flex justify-between border-t border-slate-200/60 pt-2"><span className="text-slate-400 font-bold">Approved Claims:</span> <strong className="text-slate-800 font-bold">{mockClaim.approvedAmount}</strong></div>
-          </div>
-        </PageCard>
-
-        <PageCard>
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4 font-black">Claim File Submission</h3>
-          <button onClick={() => showNotification('Claim form submission is locked in demo sandbox.', 'warning')}
-            className="w-full py-4 border-2 border-dashed border-slate-200 hover:border-blue-400 text-slate-500 hover:text-[#0A4D8C] rounded-2xl font-bold text-xs flex flex-col items-center justify-center gap-1.5 transition-all">
-            <Download size={22} className="opacity-40" />
-            <span>Upload Claims Invoice PDF / Documents</span>
-          </button>
-        </PageCard>
-      </div>
-    </ModulePageLayout>
-  );
-};
-
-// ────────────────────────────────────────────────────────────────────────
-// 16. PROFILE & SETTINGS PAGE
-// ────────────────────────────────────────────────────────────────────────
+/* ── 8. PATIENT PROFILE & DIGITAL HEALTH CARD ── */
 export const PatientProfilePage: React.FC = () => {
-  const { user, updateUser } = useAuth();
   const { showNotification } = useNotification();
-  const [fullName, setFullName] = useState(user?.fullName || '');
-  const [email, setEmail] = useState(user?.email || '');
-  const [phone, setPhone] = useState(user?.phone || '');
-  const [submitting, setSubmitting] = useState(false);
+  const [profile, setProfile] = useState<any>({});
+  const [saving, setSaving] = useState(false);
 
-  const handleUpdate = async (e: React.FormEvent) => {
+  useEffect(() => {
+    axios.get(`${API_BASE_URL}/patient/profile`, { headers: authHeader() }).then(r => setProfile(r.data || {}));
+  }, []);
+
+  const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
+    setSaving(true);
     try {
-      const token = localStorage.getItem('hms_token');
-      await axios.put(`${API_BASE_URL}/profile`, { fullName, email, phone }, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      // propagate changes locally
-      if (user) {
-        updateUser({ ...user, fullName, email, phone });
-      }
-      showNotification('Profile updated successfully!', 'success');
+      const res = await axios.put(`${API_BASE_URL}/patient/profile`, profile, { headers: authHeader() });
+      setProfile(res.data);
+      showNotification('Patient profile updated successfully', 'success');
     } catch {
-      showNotification('Failed to update profile.', 'error');
+      showNotification('Failed to update profile', 'error');
     } finally {
-      setSubmitting(false);
+      setSaving(false);
     }
   };
 
   return (
-    <ModulePageLayout
-      breadcrumbs={[{ label: 'Patient Portal', path: '/patient/dashboard' }, { label: 'Profile' }]}
-      title="Profile & Preferences"
-      subtitle="Modify contact email, update telephone registry, or change account details"
-    >
-      <div className="max-w-lg mx-auto font-sans">
-        <PageCard>
-          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4 font-black">Personal Particulars</h3>
-          <form onSubmit={handleUpdate} className="flex flex-col gap-3">
-            <div>
-              <label className="text-[9px] font-bold text-slate-400 uppercase block mb-1">Full Name *</label>
-              <input type="text" value={fullName} onChange={e => setFullName(e.target.value)} required
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#0A4D8C]/10" />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="text-[9px] font-bold text-slate-400 uppercase block mb-1">Email Address *</label>
-                <input type="email" value={email} onChange={e => setEmail(e.target.value)} required
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#0A4D8C]/10" />
-              </div>
-              <div>
-                <label className="text-[9px] font-bold text-slate-400 uppercase block mb-1">Mobile Phone *</label>
-                <input type="text" value={phone} onChange={e => setPhone(e.target.value)} required
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#0A4D8C]/10" />
-              </div>
-            </div>
-            <button type="submit" disabled={submitting}
-              className="py-2.5 rounded-xl bg-[#0A4D8C] text-white text-xs font-bold hover:bg-blue-800 transition-colors disabled:opacity-65 mt-2">
-              {submitting ? 'Saving Changes...' : 'Save Changes'}
-            </button>
-          </form>
-        </PageCard>
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 h-fit">
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 rounded-xl bg-[#0B3B69] text-white font-bold text-lg flex items-center justify-center">
+            {profile.fullName?.charAt(0) || 'P'}
+          </div>
+          <div>
+            <h3 className="text-base font-bold text-slate-900">{profile.fullName}</h3>
+            <p className="text-xs font-mono text-teal-700 font-semibold">{profile.hospitalId}</p>
+          </div>
+        </div>
+        <div className="p-4 rounded-xl bg-slate-900 text-white space-y-2 text-xs">
+          <div className="flex justify-between items-center"><span className="font-bold tracking-wider text-teal-400">SP HOSPITALS HEALTH CARD</span><UserSquare2 size={16} /></div>
+          <p className="text-sm font-bold">{profile.fullName}</p>
+          <div className="flex justify-between text-slate-300"><span>ID: {profile.hospitalId}</span><span>Blood: {profile.bloodGroup || '—'}</span></div>
+          <p className="text-[11px] text-slate-400">Emergency: {profile.emergencyContactPhone || profile.phone || '—'}</p>
+        </div>
       </div>
-    </ModulePageLayout>
+
+      <form onSubmit={save} className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+        <h3 className="text-base font-bold text-slate-900">Edit Personal & Clinical Profile</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+          <div><label className="text-xs font-semibold text-slate-600">Full Name</label><input value={profile.fullName || ''} onChange={e => setProfile({ ...profile, fullName: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg mt-1" /></div>
+          <div><label className="text-xs font-semibold text-slate-600">Phone</label><input value={profile.phone || ''} onChange={e => setProfile({ ...profile, phone: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg mt-1" /></div>
+          <div><label className="text-xs font-semibold text-slate-600">Email</label><input value={profile.email || ''} onChange={e => setProfile({ ...profile, email: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg mt-1" /></div>
+          <div><label className="text-xs font-semibold text-slate-600">Blood Group</label><select value={profile.bloodGroup || ''} onChange={e => setProfile({ ...profile, bloodGroup: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg mt-1 bg-white"><option value="">Select</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>O+</option><option>O-</option><option>AB+</option><option>AB-</option></select></div>
+          <div><label className="text-xs font-semibold text-slate-600">Emergency Contact Name</label><input value={profile.emergencyContactName || ''} onChange={e => setProfile({ ...profile, emergencyContactName: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg mt-1" /></div>
+          <div><label className="text-xs font-semibold text-slate-600">Emergency Contact Phone</label><input value={profile.emergencyContactPhone || ''} onChange={e => setProfile({ ...profile, emergencyContactPhone: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg mt-1" /></div>
+          <div><label className="text-xs font-semibold text-slate-600">Insurance Provider</label><input value={profile.insuranceProvider || ''} onChange={e => setProfile({ ...profile, insuranceProvider: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg mt-1" /></div>
+          <div><label className="text-xs font-semibold text-slate-600">Policy Number</label><input value={profile.insurancePolicyNumber || ''} onChange={e => setProfile({ ...profile, insurancePolicyNumber: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg mt-1" /></div>
+          <div className="sm:col-span-2"><label className="text-xs font-semibold text-slate-600">Allergies</label><input value={profile.allergies || ''} onChange={e => setProfile({ ...profile, allergies: e.target.value })} placeholder="e.g. Penicillin, Peanuts" className="w-full px-3 py-2 border border-slate-200 rounded-lg mt-1" /></div>
+          <div className="sm:col-span-2"><label className="text-xs font-semibold text-slate-600">Chronic Medical Conditions</label><input value={profile.medicalConditions || ''} onChange={e => setProfile({ ...profile, medicalConditions: e.target.value })} placeholder="e.g. Hypertension, Type 2 Diabetes" className="w-full px-3 py-2 border border-slate-200 rounded-lg mt-1" /></div>
+        </div>
+        <button type="submit" disabled={saving} className="px-5 py-2.5 bg-[#0B3B69] text-white text-xs font-semibold rounded-lg hover:bg-[#082d52]">
+          {saving ? 'Saving...' : 'Save Profile'}
+        </button>
+      </form>
+    </div>
   );
 };
+
+/* ── 9. EMERGENCY & SUPPORT / REMAINING ROUTES ── */
+export const EmergencyInfoPage: React.FC = () => (
+  <div className="bg-white rounded-xl border border-rose-200 p-6 space-y-4">
+    <div className="flex items-center gap-3 text-rose-700">
+      <ShieldAlert size={28} />
+      <div>
+        <h2 className="text-xl font-bold">SP Hospitals 24/7 Emergency & Trauma Care</h2>
+        <p className="text-xs text-rose-600">Immediate ambulance dispatch & emergency triage</p>
+      </div>
+    </div>
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+      <div className="p-4 rounded-lg bg-rose-50 border border-rose-100"><p className="text-xs font-semibold text-rose-700">Emergency Helpline</p><p className="text-lg font-bold text-rose-900 mt-1 flex items-center gap-2"><PhoneCall size={16} /> 1800-108-911</p></div>
+      <div className="p-4 rounded-lg bg-slate-50 border border-slate-200"><p className="text-xs font-semibold text-slate-600">Ambulance Desk</p><p className="text-lg font-bold text-slate-900 mt-1">+91 44 2829 3333</p></div>
+      <div className="p-4 rounded-lg bg-slate-50 border border-slate-200"><p className="text-xs font-semibold text-slate-600">Trauma Wing</p><p className="text-sm font-bold text-slate-900 mt-1 flex items-center gap-1"><MapPin size={15} /> Ground Floor, Block A</p></div>
+    </div>
+  </div>
+);
+
+export const NotificationsPage: React.FC = () => {
+  const [list, setList] = useState<any[]>([]);
+  useEffect(() => { axios.get(`${API_BASE_URL}/notifications`, { headers: authHeader() }).then(r => setList(r.data || [])); }, []);
+  return (
+    <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+      <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2"><Bell size={18} /> Notification Center</h2>
+      {list.length === 0 ? <p className="text-xs text-slate-400">No notifications.</p> : list.map(n => (
+        <div key={n.id} className="p-3 rounded-lg bg-slate-50 border border-slate-100">
+          <p className="text-xs font-bold text-slate-800">{n.title}</p>
+          <p className="text-xs text-slate-600 mt-0.5">{n.message}</p>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+export const PatientRadiologyPage: React.FC = () => <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">Radiology & Imaging reports ordered by your physician will appear here.</div>;
+export const HealthTimelinePage: React.FC = () => <HealthDashboardPage />;
+export const DownloadsPage: React.FC = () => <PrescriptionsPage />;
+export const SupportPage: React.FC = () => <EmergencyInfoPage />;
+export const HospitalNavigationPage: React.FC = () => <EmergencyInfoPage />;
+export const InsurancePage: React.FC = () => <PatientProfilePage />;

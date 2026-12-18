@@ -123,7 +123,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentPath = '/
   const handleToggleStatus = async (user: any) => {
     const newStatus = user.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE';
     try {
-      await axios.put(`http://localhost:8085/api/admin/users/${user.hospitalId}/status`, {
+      await axios.put(`${API_BASE_URL}/admin/users/${user.hospitalId}/status`, {
         status: newStatus
       });
       showNotification(`Account status of ${user.fullName} updated to ${newStatus}.`, 'success');
@@ -140,7 +140,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentPath = '/
       return;
     }
     try {
-      await axios.delete(`http://localhost:8085/api/admin/users/${user.hospitalId}`);
+      await axios.delete(`${API_BASE_URL}/admin/users/${user.hospitalId}`);
       showNotification(`Successfully deleted user account ${user.hospitalId}.`, 'success');
       fetchUsersAndCounters();
     } catch (err: any) {
@@ -162,7 +162,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentPath = '/
     }
     setIsResettingPassword(true);
     try {
-      await axios.put(`http://localhost:8085/api/admin/users/${resetTargetUser.hospitalId}/reset-password`, {
+      await axios.put(`${API_BASE_URL}/admin/users/${resetTargetUser.hospitalId}/reset-password`, {
         password: newPassword
       });
       showNotification(`Password for ${resetTargetUser.fullName} has been reset.`, 'success');
@@ -207,7 +207,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentPath = '/
         payload.address = createAddress.trim() || null;
       }
 
-      const res = await axios.post('http://localhost:8085/api/admin/users', payload);
+      const res = await axios.post(`${API_BASE_URL}/admin/users`, payload);
       showNotification(`User created successfully! Assigned ID: ${res.data.hospitalId}`, 'success');
       setIsCreateModalOpen(false);
       
@@ -329,6 +329,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentPath = '/
               <option value="RECEPTIONIST">Receptionists</option>
               <option value="PHARMACIST">Pharmacists</option>
               <option value="LABORATORY">Lab Technicians</option>
+              <option value="CASHIER">Cashiers</option>
               <option value="ADMIN">Administrators</option>
             </select>
 
@@ -472,7 +473,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentPath = '/
                       c.role === 'PATIENT' ? 'P' :
                       c.role === 'RECEPTIONIST' ? 'R' :
                       c.role === 'LABORATORY' ? 'L' :
-                      c.role === 'PHARMACIST' ? 'PH' : 'N'
+                      c.role === 'PHARMACIST' ? 'PH' :
+                      c.role === 'CASHIER' ? 'CA' : 'N'
                     }
                   </span>
                 </div>
@@ -569,6 +571,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ currentPath = '/
                       <option value="RECEPTIONIST">Receptionist</option>
                       <option value="PHARMACIST">Pharmacist</option>
                       <option value="LABORATORY">Lab Technician</option>
+                      <option value="CASHIER">Cashier</option>
                     </select>
                   </div>
 

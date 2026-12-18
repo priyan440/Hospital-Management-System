@@ -55,6 +55,7 @@ import { PharmacyReportsPage } from './pages/pharmacy/PharmacyReportsPage';
 
 // Admin pages
 import { AdminDashboard } from './pages/AdminDashboard';
+import { CashierDashboard } from './pages/CashierDashboard';
 
 // Patient pages
 import { PatientDashboard } from './pages/PatientDashboard';
@@ -62,6 +63,7 @@ import { PatientAppointmentsPage } from './pages/patient/PatientAppointmentsPage
 import { PatientRecordsPage } from './pages/patient/PatientRecordsPage';
 import { PatientBillsPage } from './pages/patient/PatientBillsPage';
 import { PatientLabReportsPage } from './pages/patient/PatientLabReportsPage';
+import { PatientMediKioskPage } from './pages/patient/PatientMediKioskPage';
 import { 
   MyAppointmentsPage, MyDoctorsPage, PrescriptionsPage, PatientRadiologyPage, 
   MedicineReminderPage, HealthDashboardPage, HealthTimelinePage, EmergencyInfoPage, 
@@ -76,6 +78,7 @@ const ROLE_HOME: Record<string, string> = {
   NURSE: '/nurse/dashboard',
   LABORATORY: '/lab/dashboard',
   PHARMACIST: '/pharmacy/dashboard',
+  CASHIER: '/cashier/dashboard',
   ADMIN: '/admin/dashboard',
   PATIENT: '/patient/dashboard',
 };
@@ -87,7 +90,8 @@ const ROLE_PREFIXES: Record<string, string[]> = {
   NURSE: ['/nurse'],
   LABORATORY: ['/lab'],
   PHARMACIST: ['/pharmacy'],
-  ADMIN: ['/admin', '/doctor', '/nurse', '/lab', '/pharmacy', '/reception', '/patient'],
+  CASHIER: ['/cashier'],
+  ADMIN: ['/admin', '/doctor', '/nurse', '/lab', '/pharmacy', '/reception', '/cashier', '/patient'],
   PATIENT: ['/patient'],
 };
 
@@ -182,6 +186,11 @@ export const AppContent: React.FC = () => {
       <Route path="/pharmacy/inventory" element={<ProtectedRoute roles={['PHARMACIST','ADMIN']}><InventoryPage /></ProtectedRoute>} />
       <Route path="/pharmacy/reports" element={<ProtectedRoute roles={['PHARMACIST','ADMIN']}><PharmacyReportsPage /></ProtectedRoute>} />
 
+      {/* ── CASHIER ROUTES ── */}
+      <Route path="/cashier/dashboard" element={<ProtectedRoute roles={['CASHIER','ADMIN']}><CashierDashboard /></ProtectedRoute>} />
+      <Route path="/cashier/invoices" element={<ProtectedRoute roles={['CASHIER','ADMIN']}><CashierDashboard /></ProtectedRoute>} />
+      <Route path="/cashier/transactions" element={<ProtectedRoute roles={['CASHIER','ADMIN']}><CashierDashboard /></ProtectedRoute>} />
+
       {/* ── ADMIN ROUTES ── */}
       <Route path="/admin/dashboard" element={<ProtectedRoute roles={['ADMIN']}><AdminDashboard /></ProtectedRoute>} />
 
@@ -207,6 +216,7 @@ export const AppContent: React.FC = () => {
       <Route path="/patient/navigation" element={<ProtectedRoute roles={['PATIENT']}><HospitalNavigationPage /></ProtectedRoute>} />
       <Route path="/patient/insurance" element={<ProtectedRoute roles={['PATIENT']}><InsurancePage /></ProtectedRoute>} />
       <Route path="/patient/profile" element={<ProtectedRoute roles={['PATIENT']}><PatientProfilePage /></ProtectedRoute>} />
+      <Route path="/patient/medikiosk" element={<ProtectedRoute roles={['PATIENT']}><PatientMediKioskPage /></ProtectedRoute>} />
 
       {/* Wildcard Redirect */}
       <Route path="*" element={<Navigate to="/" replace />} />

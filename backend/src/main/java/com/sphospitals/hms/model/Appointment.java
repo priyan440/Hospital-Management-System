@@ -68,6 +68,17 @@ public class Appointment {
     @Column(columnDefinition = "TEXT")
     private String receptionistSignature;
 
+    private String department;
+    @Column(columnDefinition = "TEXT")
+    private String cancellationReason;
+    private LocalDateTime cancelledAt;
+    private String rescheduledFrom;
+    private String paymentStatus = "UNPAID"; // UNPAID, PAID, REFUNDED, PAY_AT_HOSPITAL
+    private String razorpayOrderId;
+    private String razorpayPaymentId;
+    @Column(columnDefinition = "TEXT")
+    private String consultationNotes;
+
     private LocalDateTime createdAt = LocalDateTime.now();
 
     public Appointment() {}
@@ -159,6 +170,30 @@ public class Appointment {
 
     public String getReceptionistSignature() { return receptionistSignature; }
     public void setReceptionistSignature(String receptionistSignature) { this.receptionistSignature = receptionistSignature; }
+
+    public String getDepartment() { return department; }
+    public void setDepartment(String department) { this.department = department; }
+
+    public String getCancellationReason() { return cancellationReason; }
+    public void setCancellationReason(String cancellationReason) { this.cancellationReason = cancellationReason; }
+
+    public LocalDateTime getCancelledAt() { return cancelledAt; }
+    public void setCancelledAt(LocalDateTime cancelledAt) { this.cancelledAt = cancelledAt; }
+
+    public String getRescheduledFrom() { return rescheduledFrom; }
+    public void setRescheduledFrom(String rescheduledFrom) { this.rescheduledFrom = rescheduledFrom; }
+
+    public String getPaymentStatus() { return paymentStatus; }
+    public void setPaymentStatus(String paymentStatus) { this.paymentStatus = paymentStatus; }
+
+    public String getRazorpayOrderId() { return razorpayOrderId; }
+    public void setRazorpayOrderId(String razorpayOrderId) { this.razorpayOrderId = razorpayOrderId; }
+
+    public String getRazorpayPaymentId() { return razorpayPaymentId; }
+    public void setRazorpayPaymentId(String razorpayPaymentId) { this.razorpayPaymentId = razorpayPaymentId; }
+
+    public String getConsultationNotes() { return consultationNotes; }
+    public void setConsultationNotes(String consultationNotes) { this.consultationNotes = consultationNotes; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

@@ -8,6 +8,7 @@ const ROLE_HOME: Record<string, string> = {
   NURSE: '/nurse/dashboard',
   LABORATORY: '/lab/dashboard',
   PHARMACIST: '/pharmacy/dashboard',
+  CASHIER: '/cashier/dashboard',
   ADMIN: '/admin/dashboard',
   PATIENT: '/patient/dashboard',
 };

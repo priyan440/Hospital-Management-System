@@ -4,9 +4,11 @@ import com.sphospitals.hms.model.Appointment;
 import com.sphospitals.hms.model.BillingRecord;
 import com.sphospitals.hms.model.HospitalSetting;
 import com.sphospitals.hms.model.LabRequest;
+import com.sphospitals.hms.model.PaymentTransaction;
 import com.sphospitals.hms.repository.AppointmentRepository;
 import com.sphospitals.hms.repository.BillingRecordRepository;
 import com.sphospitals.hms.repository.LabRequestRepository;
+import com.sphospitals.hms.repository.PaymentTransactionRepository;
 import com.sphospitals.hms.service.HospitalService;
 import com.sphospitals.hms.util.PdfGenerator;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +29,9 @@ public class ReportController {
 
     @Autowired
     private BillingRecordRepository billingRecordRepository;
+
+    @Autowired
+    private PaymentTransactionRepository paymentTransactionRepository;
 
     @Autowired
     private HospitalService hospitalService;
@@ -127,5 +132,67 @@ public class ReportController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=discharge_summary_" + app.getPatient().getHospitalId() + "_" + appId + ".pdf")
                 .contentType(MediaType.APPLICATION_PDF)
                 .body(pdfBytes);
+    }
+
+    @GetMapping("/receipt/{transactionId}")
+    public ResponseEntity<byte[]> downloadPaymentReceipt(@PathVariable String transactionId) {
+        PaymentTransaction tx = paymentTransactionRepository.findByTransactionId(transactionId)
+                .orElseThrow(() -> new RuntimeException("Transaction not found: " + transactionId));
+        HospitalSetting setting = hospitalService.getHospitalSetting();
+
+        try (java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+            com.lowagie.text.Document doc = new com.lowagie.text.Document(com.lowagie.text.PageSize.A4, 40, 40, 40, 40);
+            com.lowagie.text.pdf.PdfWriter.getInstance(doc, out);
+            doc.open();
+
+            com.lowagie.text.Font titleFont = new com.lowagie.text.Font(com.lowagie.text.Font.HELVETICA, 18, com.lowagie.text.Font.BOLD, new java.awt.Color(10, 77, 140));
+            com.lowagie.text.Font subFont = new com.lowagie.text.Font(com.lowagie.text.Font.HELVETICA, 10, com.lowagie.text.Font.NORMAL, java.awt.Color.DARK_GRAY);
+            com.lowagie.text.Font boldFont = new com.lowagie.text.Font(com.lowagie.text.Font.HELVETICA, 11, com.lowagie.text.Font.BOLD);
+            com.lowagie.text.Font normFont = new com.lowagie.text.Font(com.lowagie.text.Font.HELVETICA, 11, com.lowagie.text.Font.NORMAL);
+
+            String hospName = (setting != null && setting.getHospitalName() != null) ? setting.getHospitalName() : "SP HOSPITALS";
+            doc.add(new com.lowagie.text.Paragraph(hospName, titleFont));
+            doc.add(new com.lowagie.text.Paragraph("Official Payment Receipt", subFont));
+            doc.add(new com.lowagie.text.Paragraph("----------------------------------------------------------------------------------------------------", subFont));
+            doc.add(new com.lowagie.text.Paragraph(" "));
+
+            com.lowagie.text.pdf.PdfPTable table = new com.lowagie.text.pdf.PdfPTable(2);
+            table.setWidthPercentage(100);
+            table.setSpacingBefore(10);
+
+            String[][] rows = {
+                {"Transaction ID", tx.getTransactionId()},
+                {"Razorpay Order ID", tx.getRazorpayOrderId() != null ? tx.getRazorpayOrderId() : "Counter"},
+                {"Razorpay Payment ID", tx.getRazorpayPaymentId() != null ? tx.getRazorpayPaymentId() : "N/A"},
+                {"Patient Name", tx.getPatient().getFullName()},
+                {"Patient Hospital ID", tx.getPatient().getHospitalId()},
+                {"Description", tx.getDescription() != null ? tx.getDescription() : "Medical Services"},
+                {"Payment Method", tx.getPaymentMethod() != null ? tx.getPaymentMethod() : "Online"},
+                {"Status", tx.getStatus()},
+                {"Base Amount", String.format("INR %.2f", tx.getAmount() != null ? tx.getAmount() : 0.0)},
+                {"Taxes", String.format("INR %.2f", tx.getTaxAmount() != null ? tx.getTaxAmount() : 0.0)},
+                {"Total Paid", String.format("INR %.2f", tx.getTotalAmount() != null ? tx.getTotalAmount() : 0.0)},
+                {"Date", tx.getCreatedAt() != null ? tx.getCreatedAt().toString() : ""}
+            };
+            for (String[] row : rows) {
+                com.lowagie.text.pdf.PdfPCell c1 = new com.lowagie.text.pdf.PdfPCell(new com.lowagie.text.Phrase(row[0], boldFont));
+                com.lowagie.text.pdf.PdfPCell c2 = new com.lowagie.text.pdf.PdfPCell(new com.lowagie.text.Phrase(row[1], normFont));
+                c1.setPadding(8);
+                c2.setPadding(8);
+                table.addCell(c1);
+                table.addCell(c2);
+            }
+            doc.add(table);
+            doc.add(new com.lowagie.text.Paragraph(" "));
+            doc.add(new com.lowagie.text.Paragraph("Thank you for choosing " + hospName + ". This is a computer-generated receipt.", subFont));
+            doc.close();
+
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=receipt_" + tx.getTransactionId() + ".pdf")
+                    .contentType(MediaType.APPLICATION_PDF)
+                    .body(out.toByteArray());
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to generate receipt PDF", e);
+        }
     }
 }

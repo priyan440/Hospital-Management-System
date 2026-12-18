@@ -50,6 +50,18 @@ public class User implements UserDetails {
     private String wardAssignment;
     private String shiftDetails = "Day Shift (08:00 AM - 04:00 PM)";
 
+    // Patient Clinical & Emergency Profile Fields
+    private String bloodGroup;
+    @Column(columnDefinition = "TEXT")
+    private String allergies;
+    @Column(columnDefinition = "TEXT")
+    private String medicalConditions;
+    private String emergencyContactName;
+    private String emergencyContactPhone;
+    private String dateOfBirth;
+    private String insuranceProvider;
+    private String insurancePolicyNumber;
+
     @Lob
     @Column(columnDefinition = "TEXT")
     private String profilePicture;
@@ -149,6 +161,30 @@ public class User implements UserDetails {
 
     public String getDigitalSignature() { return digitalSignature; }
     public void setDigitalSignature(String digitalSignature) { this.digitalSignature = digitalSignature; }
+
+    public String getBloodGroup() { return bloodGroup; }
+    public void setBloodGroup(String bloodGroup) { this.bloodGroup = bloodGroup; }
+
+    public String getAllergies() { return allergies; }
+    public void setAllergies(String allergies) { this.allergies = allergies; }
+
+    public String getMedicalConditions() { return medicalConditions; }
+    public void setMedicalConditions(String medicalConditions) { this.medicalConditions = medicalConditions; }
+
+    public String getEmergencyContactName() { return emergencyContactName; }
+    public void setEmergencyContactName(String emergencyContactName) { this.emergencyContactName = emergencyContactName; }
+
+    public String getEmergencyContactPhone() { return emergencyContactPhone; }
+    public void setEmergencyContactPhone(String emergencyContactPhone) { this.emergencyContactPhone = emergencyContactPhone; }
+
+    public String getDateOfBirth() { return dateOfBirth; }
+    public void setDateOfBirth(String dateOfBirth) { this.dateOfBirth = dateOfBirth; }
+
+    public String getInsuranceProvider() { return insuranceProvider; }
+    public void setInsuranceProvider(String insuranceProvider) { this.insuranceProvider = insuranceProvider; }
+
+    public String getInsurancePolicyNumber() { return insurancePolicyNumber; }
+    public void setInsurancePolicyNumber(String insurancePolicyNumber) { this.insurancePolicyNumber = insurancePolicyNumber; }
 
     // UserDetails details
     @Override

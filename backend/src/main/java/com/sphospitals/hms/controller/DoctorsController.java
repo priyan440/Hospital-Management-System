@@ -46,9 +46,21 @@ public class DoctorsController {
         return ResponseEntity.ok(doctors);
     }
 
+    @GetMapping("/doctors/{hospitalId}/slots")
+    public ResponseEntity<?> getDoctorSlots(@PathVariable String hospitalId, @RequestParam String date) {
+        User doctor = userRepository.findByHospitalId(hospitalId)
+                .orElseThrow(() -> new RuntimeException("Doctor not found: " + hospitalId));
+        return ResponseEntity.ok(hospitalService.getDoctorAvailableSlots(doctor, date));
+    }
+
     @GetMapping("/departments")
     public ResponseEntity<List<String>> getDepartments() {
-        return ResponseEntity.ok(List.of("Cardiology", "Neurology", "Orthopedics", "General"));
+        Set<String> depts = new LinkedHashSet<>(List.of("Cardiology", "Neurology", "Orthopedics", "Pediatrics", "Dermatology", "General Medicine"));
+        userRepository.findByRole(Role.DOCTOR).forEach(d -> {
+            if (d.getDepartment() != null && !d.getDepartment().isBlank()) depts.add(d.getDepartment());
+            if (d.getSpecialization() != null && !d.getSpecialization().isBlank()) depts.add(d.getSpecialization());
+        });
+        return ResponseEntity.ok(new ArrayList<>(depts));
     }
 
     @GetMapping("/appointments")

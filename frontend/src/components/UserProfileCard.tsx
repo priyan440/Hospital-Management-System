@@ -27,19 +27,19 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({ user, onUserUp
   };
 
   return (
-    <div className="bg-white rounded-[24px] p-5 shadow-sm border border-slate-100 mb-6 relative overflow-hidden">
+    <div className="w-full shrink-0 bg-white rounded-2xl p-5 shadow-sm border border-slate-100 mb-6 relative overflow-hidden">
       {/* Decorative Accent Background */}
       <div className="absolute top-0 right-0 w-64 h-full bg-gradient-to-l from-[#00A6B4]/10 via-[#0A4D8C]/5 to-transparent pointer-events-none" />
 
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-5 relative z-10">
         {/* Profile Details Group */}
-        <div className="flex items-center gap-4">
-          <div className="relative">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-[#0A4D8C] to-[#00A6B4] text-white flex items-center justify-center text-xl font-bold overflow-hidden shadow-md shrink-0">
+        <div className="flex items-center gap-4 min-w-0">
+          <div className="relative shrink-0">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-[#0A4D8C] to-[#00A6B4] text-white flex items-center justify-center text-xl font-black overflow-hidden shadow-md">
               {currentUser.profilePicture ? (
                 <img src={currentUser.profilePicture} alt={currentUser.fullName} className="w-full h-full object-cover" />
               ) : (
-                currentUser.fullName.charAt(0)
+                (currentUser.fullName ? currentUser.fullName.charAt(0).toUpperCase() : 'U')
               )}
             </div>
             {currentUser.digitalSignature && (
@@ -49,9 +49,9 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({ user, onUserUp
             )}
           </div>
 
-          <div className="flex flex-col">
+          <div className="flex flex-col min-w-0">
             <div className="flex items-center gap-2 flex-wrap mb-1">
-              <h2 className="text-lg font-black text-slate-800 tracking-tight">{currentUser.fullName}</h2>
+              <h2 className="text-lg font-black text-slate-900 tracking-tight capitalize">{currentUser.fullName}</h2>
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-[#0A4D8C] text-white uppercase tracking-wider">
                 {currentUser.role}
               </span>
@@ -67,11 +67,15 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({ user, onUserUp
                 <Building size={12} className="text-[#00A6B4]" />
                 {currentUser.department || currentUser.specialization || 'General Healthcare'}
               </span>
-              <span>•</span>
-              <span className="flex items-center gap-1">
-                <Shield size={12} className="text-[#00A6B4]" />
-                {currentUser.consultationRoom || currentUser.wardAssignment || 'Room 204'}
-              </span>
+              {currentUser.role !== 'PATIENT' && (
+                <>
+                  <span>•</span>
+                  <span className="flex items-center gap-1">
+                    <Shield size={12} className="text-[#00A6B4]" />
+                    {currentUser.consultationRoom || currentUser.wardAssignment || 'Consultation Room'}
+                  </span>
+                </>
+              )}
             </div>
 
             <div className="flex items-center gap-4 mt-1.5 text-[11px] text-slate-400 font-medium">
@@ -87,17 +91,19 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({ user, onUserUp
 
         {/* Action Buttons */}
         <div className="flex items-center gap-2.5 shrink-0 w-full md:w-auto justify-end border-t md:border-t-0 pt-3 md:pt-0 border-slate-100">
-          <button
-            onClick={() => setIsSigModalOpen(true)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
-              currentUser.digitalSignature
-                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                : 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100'
-            }`}
-          >
-            <PenTool size={14} />
-            {currentUser.digitalSignature ? 'Digital Signature Active' : 'Upload Digital Signature'}
-          </button>
+          {currentUser.role !== 'PATIENT' && (
+            <button
+              onClick={() => setIsSigModalOpen(true)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+                currentUser.digitalSignature
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                  : 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100'
+              }`}
+            >
+              <PenTool size={14} />
+              {currentUser.digitalSignature ? 'Digital Signature Active' : 'Upload Digital Signature'}
+            </button>
+          )}
 
           <button
             onClick={() => setIsProfileModalOpen(true)}

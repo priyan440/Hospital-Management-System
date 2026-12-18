@@ -46,6 +46,17 @@ public class HospitalService {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private PatientNotificationRepository notificationRepository;
+
+    @Autowired
+    private PaymentTransactionRepository paymentTransactionRepository;
+
+    public void createNotification(User user, String title, String message, String category, String actionUrl) {
+        if (user == null) return;
+        notificationRepository.save(new PatientNotification(user, title, message, category, actionUrl));
+    }
+
     @Transactional
     public void ensureCounterInitialized(Role role) {
         if (!counterRepository.existsById(role)) {
@@ -57,6 +68,7 @@ public class HospitalService {
                 case LABORATORY -> "L";
                 case PHARMACIST -> "PH";
                 case NURSE -> "N";
+                case CASHIER -> "CA";
             };
             String maxId = userRepository.findMaxHospitalIdByRole(role);
             int lastNum = (role == Role.ADMIN) ? 0 : 100;
@@ -93,6 +105,7 @@ public class HospitalService {
             case LABORATORY -> "L";
             case PHARMACIST -> "PH";
             case NURSE -> "N";
+            case CASHIER -> "CA";
         };
 
         int nextNum = getNextCounterValue(role);
@@ -115,15 +128,110 @@ public class HospitalService {
         return saved;
     }
 
+    private static final List<String> STANDARD_SLOTS = List.of(
+            "09:00 AM", "09:30 AM", "10:00 AM", "10:30 AM",
+            "11:00 AM", "11:30 AM", "12:00 PM", "02:00 PM",
+            "02:30 PM", "03:00 PM", "03:30 PM", "04:00 PM", "04:30 PM"
+    );
+
+    public List<Map<String, Object>> getDoctorAvailableSlots(User doctor, String date) {
+        List<Appointment> booked = appointmentRepository.findByDoctorAndAppointmentDate(doctor, date);
+        Set<String> taken = new HashSet<>();
+        for (Appointment a : booked) {
+            if (a.getStatus() != null && !a.getStatus().equalsIgnoreCase("CANCELLED") && !a.getStatus().equalsIgnoreCase("REJECTED")) {
+                taken.add(a.getTimeSlot());
+            }
+        }
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (String slot : STANDARD_SLOTS) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("timeSlot", slot);
+            item.put("available", !taken.contains(slot));
+            result.add(item);
+        }
+        return result;
+    }
+
     @Transactional
-    public Appointment bookAppointment(Appointment app) {
+    public synchronized Appointment bookAppointment(Appointment app) {
+        if (app.getAppointmentDate() != null && app.getTimeSlot() != null) {
+            boolean conflict = appointmentRepository.existsByDoctorAndAppointmentDateAndTimeSlotAndStatusNotIn(
+                    app.getDoctor(), app.getAppointmentDate(), app.getTimeSlot(), List.of("CANCELLED", "REJECTED"));
+            if (conflict) {
+                throw new RuntimeException("This time slot (" + app.getTimeSlot() + " on " + app.getAppointmentDate() + ") is already booked. Please choose another slot.");
+            }
+        }
         // Generate Token
         long count = appointmentRepository.count();
         app.setTokenNumber("T" + (101 + count));
-        app.setStatus("PENDING");
+        if (app.getStatus() == null || app.getStatus().isEmpty()) {
+            app.setStatus("PENDING");
+        }
+        if (app.getConsultationFee() == null && app.getDoctor() != null && app.getDoctor().getConsultationFee() != null) {
+            app.setConsultationFee(app.getDoctor().getConsultationFee());
+        }
+        if (app.getDepartment() == null && app.getDoctor() != null) {
+            app.setDepartment(app.getDoctor().getDepartment() != null ? app.getDoctor().getDepartment() : app.getDoctor().getSpecialization());
+        }
         app.setWaitingTimeMinutes(15 + (int)(count * 5) % 45);
         Appointment saved = appointmentRepository.save(app);
         logActivity("Booked appointment for " + saved.getPatient().getFullName() + " with Dr. " + saved.getDoctor().getFullName() + " (Token: " + saved.getTokenNumber() + ")", "APPOINTMENT");
+        createNotification(saved.getPatient(), "Appointment Booked",
+                "Your appointment with Dr. " + saved.getDoctor().getFullName() + " on " + saved.getAppointmentDate() + " at " + saved.getTimeSlot() + " (Token " + saved.getTokenNumber() + ") is " + saved.getStatus() + ".",
+                "APPOINTMENT", "/patient/my-appointments");
+        return saved;
+    }
+
+    @Transactional
+    public Appointment cancelAppointment(Long appointmentId, String reason, User actor) {
+        Appointment app = appointmentRepository.findById(appointmentId)
+                .orElseThrow(() -> new RuntimeException("Appointment not found"));
+        if ("COMPLETED".equalsIgnoreCase(app.getStatus()) || "CANCELLED".equalsIgnoreCase(app.getStatus())) {
+            throw new RuntimeException("Appointment cannot be cancelled in current status: " + app.getStatus());
+        }
+        app.setStatus("CANCELLED");
+        app.setCancellationReason(reason != null && !reason.isBlank() ? reason : "Cancelled by user");
+        app.setCancelledAt(LocalDateTime.now());
+        if ("PAID".equalsIgnoreCase(app.getPaymentStatus())) {
+            app.setPaymentStatus("REFUNDED");
+            paymentTransactionRepository.findFirstByAppointmentAndStatusOrderByCreatedAtDesc(app, "SUCCESS")
+                    .ifPresent(tx -> {
+                        tx.setStatus("REFUNDED");
+                        tx.setRefundStatus("INITIATED");
+                        tx.setRefundId("RFND-" + System.currentTimeMillis());
+                        tx.setUpdatedAt(LocalDateTime.now());
+                        paymentTransactionRepository.save(tx);
+                    });
+        }
+        Appointment saved = appointmentRepository.save(app);
+        logActivity("Cancelled appointment #" + saved.getId() + " (" + saved.getTokenNumber() + "). Reason: " + saved.getCancellationReason(), "APPOINTMENT");
+        createNotification(saved.getPatient(), "Appointment Cancelled",
+                "Appointment " + saved.getTokenNumber() + " with Dr. " + saved.getDoctor().getFullName() + " has been cancelled." + ("REFUNDED".equals(saved.getPaymentStatus()) ? " A refund has been initiated." : ""),
+                "APPOINTMENT", "/patient/my-appointments");
+        return saved;
+    }
+
+    @Transactional
+    public synchronized Appointment rescheduleAppointment(Long appointmentId, String newDate, String newSlot) {
+        Appointment app = appointmentRepository.findById(appointmentId)
+                .orElseThrow(() -> new RuntimeException("Appointment not found"));
+        if ("COMPLETED".equalsIgnoreCase(app.getStatus()) || "CANCELLED".equalsIgnoreCase(app.getStatus())) {
+            throw new RuntimeException("Cannot reschedule a " + app.getStatus() + " appointment");
+        }
+        boolean conflict = appointmentRepository.existsByDoctorAndAppointmentDateAndTimeSlotAndStatusNotIn(
+                app.getDoctor(), newDate, newSlot, List.of("CANCELLED", "REJECTED"));
+        if (conflict) {
+            throw new RuntimeException("Selected slot " + newSlot + " on " + newDate + " is already booked.");
+        }
+        app.setRescheduledFrom(app.getAppointmentDate() + " " + app.getTimeSlot());
+        app.setAppointmentDate(newDate);
+        app.setTimeSlot(newSlot);
+        app.setStatus("RESCHEDULED");
+        Appointment saved = appointmentRepository.save(app);
+        logActivity("Rescheduled appointment " + saved.getTokenNumber() + " to " + newDate + " " + newSlot, "APPOINTMENT");
+        createNotification(saved.getPatient(), "Appointment Rescheduled",
+                "Appointment " + saved.getTokenNumber() + " has been rescheduled to " + newDate + " at " + newSlot + ".",
+                "APPOINTMENT", "/patient/my-appointments");
         return saved;
     }
 
